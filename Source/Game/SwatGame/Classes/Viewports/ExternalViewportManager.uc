@@ -83,11 +83,38 @@ simulated function OnMissionEnded()
     GUIParent.OnClientDraw = GUIParent.InternalRender;    // reset rendering to the guiComponent, so that this can be GC'd properly
 }
 
+// Traitor mod: check whether the local viewer or a target controllable is a traitor
+simulated private function bool IsViewerTraitor()
+{
+    local SwatGamePlayerController SGPC;
+
+    SGPC = SwatGamePlayerController(Owner);
+    if (SGPC == None)
+        return false;
+
+    return (SGPC.SwatPlayer != None && SGPC.SwatPlayer.IsTraitor())
+        || (SwatPawn(SGPC.Pawn) != None && SwatPawn(SGPC.Pawn).IsTraitor());
+}
+
+simulated private function bool IsTraitorControllable(IControllableThroughViewport Controllable)
+{
+    local SwatPawn ControllablePawn;
+
+    if (Controllable == None)
+        return false;
+
+    ControllablePawn = SwatPawn(Controllable.GetViewportOwner());
+    return ControllablePawn != None && ControllablePawn.IsTraitor();
+}
+
 simulated function ShowViewport(string inFilter, optional string inSpecificControllableFilter)
 {
 #if DEBUG_OFFICERVIEWPORTS
 	log("[dkaplan] ShowViewport: inFilter = "$inFilter$", inSpecificControllableFilter = "$inSpecificControllableFilter );
 #endif
+    if ( IsViewerTraitor() )
+        return;
+
     if ( !SetFilter(inFilter) || inSpecificControllableFilter != "" )
         CycleControllableViewport(inSpecificControllableFilter);
 #if DEBUG_OFFICERVIEWPORTS
@@ -148,6 +175,11 @@ simulated function bool ShouldControlViewport()
   local SwatGamePlayerController Controller;
   local SwatPlayerReplicationInfo PlayerReplicationInfo;
 
+  if ( IsViewerTraitor() || IsTraitorControllable(GetCurrentControllable()) )
+  {
+    return false;
+  }
+
   if(!GetCurrentControllable().ShouldDrawViewport())
   {
     return false;
@@ -201,7 +233,9 @@ simulated function Initialize()
 #if DEBUG_OFFICERVIEWPORTS
         log( "ExternalViewportManager::Initialize() testing: "$TestControllable$" to see if it is a IControllableThroughViewport.  Is it? "$IControllableThroughViewport(TestControllable) );
 #endif
-        if ( IControllableThroughViewport(TestControllable) != None && IControllableThroughViewport(TestControllable).GetViewportOwner() != Controller(Owner).Pawn )
+        if ( IControllableThroughViewport(TestControllable) != None
+            && IControllableThroughViewport(TestControllable).GetViewportOwner() != Controller(Owner).Pawn
+            && (SwatPawn(TestControllable) == None || !SwatPawn(TestControllable).IsTraitor()) )
         {
             AllControllable.Insert(NumOfficers,1);
             AllControllable[NumOfficers] = IControllableThroughViewport(TestControllable);
@@ -228,6 +262,9 @@ simulated function bool HasOfficers( string ViewportType )
 {
     local int ct;
 
+    if ( IsViewerTraitor() )
+        return false;
+
 #if DEBUG_OFFICERVIEWPORTS
     log( "ExternalViewportManager::HasOfficers(" $ViewportType$ "), AllControllable: "$AllControllable.Length );
 #endif
@@ -236,7 +273,7 @@ simulated function bool HasOfficers( string ViewportType )
 #if DEBUG_OFFICERVIEWPORTS
         log( "Testing "$AllControllable[ct].GetViewportType()$", against type: "$ViewportType );
 #endif
-        if ( InStr( Caps(AllControllable[ct].GetViewportType()), Caps(ViewportType) ) >= 0 )
+        if ( !IsTraitorControllable(AllControllable[ct]) && InStr( Caps(AllControllable[ct].GetViewportType()), Caps(ViewportType) ) >= 0 )
         {
             mplog( "ExternalViewportManager::HasOfficers returning true " );
             return true;
@@ -250,6 +287,9 @@ simulated function SetCurrentControllable( IControllableThroughViewport NewContr
 #if DEBUG_OFFICERVIEWPORTS
     log( "SetCurrentControllable: "$NewControllable );
 #endif
+    if ( IsViewerTraitor() || IsTraitorControllable(NewControllable) )
+        NewControllable = None;
+
     iCurrentControllable = 0;
     if ( NewControllable != None )
     {
@@ -291,6 +331,9 @@ simulated function SetInput(int dMouseX, int dMouseY)
 
 simulated function bool ControllableMatchesFilter( IControllableThroughViewport Controllable, string Filter )
 {
+    if ( IsTraitorControllable(Controllable) )
+        return false;
+
     return InStr(Caps(Controllable.GetViewportType()), Caps(Filter)) >= 0;
 }
 
@@ -555,7 +598,10 @@ simulated private function DrawViewport( Canvas inCanvas, int X, int Y, int W, i
     local Vector  ViewLocation;
     local float   FOV;
 
-    // Don't render the viewport if the officer has been destroyed
+    // Don't render the viewport if the officer has been destroyed or a traitor is involved
+    if ( IsViewerTraitor() || IsTraitorControllable(GetCurrentControllable()) )
+        return;
+
     if ( GetCurrentControllable() != None )
     {
         ViewportCalcView( ViewLocation, ViewRotation );

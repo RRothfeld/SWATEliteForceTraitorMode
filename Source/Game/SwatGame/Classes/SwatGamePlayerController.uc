@@ -945,6 +945,13 @@ simulated event InitiateViewportUse( IControllableViewport inNewViewport )
     }
 }
 
+// Traitor mod: check whether this controller currently possesses a traitor pawn
+simulated private function bool IsTraitorPawn()
+{
+    return (SwatPlayer != None && SwatPlayer.IsTraitor())
+        || (SwatPawn(Pawn) != None && SwatPawn(Pawn).IsTraitor());
+}
+
 // This client->server RPC will, if ShouldActivate is true, choose the next
 // available teammate to use as the viewport target. Or, reset the viewport
 // if ShouldActivate is false.
@@ -958,37 +965,44 @@ function ServerActivateOfficerViewport( bool ShouldActivate, optional string Vie
         if( Pawn == None || NetPlayer(Pawn) == None )
             return;
 
-        ServerOfficerViewport = ViewportManager;
-
-        // Should call initialize every time the viewport is brought up to catch any players that join the game since the last time initialization was done
-        ///if ( !ViewportManager.HasOfficers("") )
-        ViewportManager.Initialize();
-
-        // MCJ: this function went away, but we're not calling this code
-        // anymore. If we ever need this code to work again, see me and we'll
-        // renetwork it.
-        //ServerSetActiveViewport( false, ViewportManager );
-
-        if (Level.GetEngine().EnableDevTools)
-            mplog( "Setting viewporttype manually for netgame");
-
-        log(self$"--ServerActivateOfficerViewport - ShouldActivate :"$ShouldActivate$", ViewportType = "$ViewportType);
-
-        // We need to convert the viewport type into co-op teams
-        if(ViewportType ~= "Red")
-          ViewportType = "TeamB";
-        else if(ViewportType ~= "Blue")
-          ViewportType = "TeamA";
-
-        if (Level.GetEngine().EnableDevTools)
-            mplog( "Setting viewporttype manually for netgame to "$ViewportType );
-
-        if ( ViewportManager.HasOfficers( ViewportType ) )
+        if ( IsTraitorPawn() )
         {
-            ViewportManager.ShowViewport(ViewportType, "");
+            ShouldActivate = false;
         }
+        else
+        {
+            ServerOfficerViewport = ViewportManager;
 
-        ReplicatedViewportTeammate = ViewportManager.GetCurrentControllable();
+            // Should call initialize every time the viewport is brought up to catch any players that join the game since the last time initialization was done
+            ///if ( !ViewportManager.HasOfficers("") )
+            ViewportManager.Initialize();
+
+            // MCJ: this function went away, but we're not calling this code
+            // anymore. If we ever need this code to work again, see me and we'll
+            // renetwork it.
+            //ServerSetActiveViewport( false, ViewportManager );
+
+            if (Level.GetEngine().EnableDevTools)
+                mplog( "Setting viewporttype manually for netgame");
+
+            log(self$"--ServerActivateOfficerViewport - ShouldActivate :"$ShouldActivate$", ViewportType = "$ViewportType);
+
+            // We need to convert the viewport type into co-op teams
+            if(ViewportType ~= "Red")
+              ViewportType = "TeamB";
+            else if(ViewportType ~= "Blue")
+              ViewportType = "TeamA";
+
+            if (Level.GetEngine().EnableDevTools)
+                mplog( "Setting viewporttype manually for netgame to "$ViewportType );
+
+            if ( ViewportManager.HasOfficers( ViewportType ) )
+            {
+                ViewportManager.ShowViewport(ViewportType, "");
+            }
+
+            ReplicatedViewportTeammate = ViewportManager.GetCurrentControllable();
+        }
     }
 
     // If we should deactivate, or we tried to activate but no current
@@ -1006,7 +1020,9 @@ simulated private event OnReplicatedViewportTeammateChanged()
 {
     // Show or hide the viewport, depending on what the server->client
     // replicated variable 'ReplicatedViewportTeammate' has changed to.
-    if (ReplicatedViewportTeammate != None)
+    if (ReplicatedViewportTeammate != None
+        && !IsTraitorPawn()
+        && (SwatPawn(ReplicatedViewportTeammate.GetViewportOwner()) == None || !SwatPawn(ReplicatedViewportTeammate.GetViewportOwner()).IsTraitor()))
     {
         ViewportManager.Initialize();
         GetHUDPage().ExternalViewport.Show();
@@ -1081,6 +1097,9 @@ simulated function ClientViewportChange( bool ActivateActiveItemViewport )
 // Called on the server side
 simulated function ServerViewportActivate(name StateName, Actor ControllableViewport)
 {
+  if (IsTraitorPawn())
+    return;
+
   ActiveViewport = ViewportManager;
 
   GotoState(StateName);
@@ -1152,7 +1171,7 @@ exec function ControlOfficerViewport()
 {
 	local string ViewportFilter;
 
-    if ( !IsDead() && ViewportManager.ShouldControlViewport() )
+    if ( !IsDead() && !IsTraitorPawn() && ViewportManager.ShouldControlViewport() )
     {
         if ( GetHUDPage().ExternalViewport.bVisible )
         {
@@ -2220,6 +2239,13 @@ exec function ShowViewport(string ViewportType)
 
     log("ShowViewport: "$ViewportType);
 
+    if ( IsTraitorPawn() )
+    {
+        if ( HasHUDPage() && GetHUDPage().ExternalViewport.bVisible )
+            HideViewport();
+        return;
+    }
+
     if ( !GetHUDPage().ExternalViewport.bVisible )
         bControlViewport = 0;
 
@@ -2238,7 +2264,8 @@ exec function ShowViewport(string ViewportType)
   		// for clients. Therefore, we perform the test here, and just show the
   		// viewport if it's changed.
   		if (Level.NetMode == NM_ListenServer &&
-  			SavedReplicatedViewportTeammate != ReplicatedViewportTeammate)
+  			SavedReplicatedViewportTeammate != ReplicatedViewportTeammate &&
+  			ReplicatedViewportTeammate != None)
   		{
   			GetHUDPage().ExternalViewport.Show();
   		}

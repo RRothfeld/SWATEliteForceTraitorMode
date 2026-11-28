@@ -319,6 +319,8 @@ simulated function string GetViewportType()
     //return a filter string that wont match up for dead players (only for live players)
     if( checkDead(Self) || IsIncapacitated() )
         return "DeadPlayer";
+    if( IsTraitor() )
+        return "Traitor";
     if( IsTheVIP() )
         return "VIP";
     else
@@ -368,7 +370,7 @@ simulated function        SetRotationToViewport(Rotator inNewRotation)
 
 simulated function bool   ShouldDrawViewport()
 {
-    return !checkDead(Self) && !IsIncapacitated();
+    return !checkDead(Self) && !IsIncapacitated() && !IsTraitor();
 }
 
 simulated function bool ShouldDrawReticle()

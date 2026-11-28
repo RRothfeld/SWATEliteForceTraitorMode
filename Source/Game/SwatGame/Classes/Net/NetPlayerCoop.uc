@@ -48,6 +48,9 @@ function OnTick()
 
 simulated function string GetViewportType()
 {
+	if (IsTraitor())
+		return "Traitor";
+
 	if (TeamNumber == 0)
 		return "TeamA";
 	else
