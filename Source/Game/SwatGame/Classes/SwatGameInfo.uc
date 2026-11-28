@@ -2326,7 +2326,8 @@ function Killed( Controller Killer, Controller Killed, Pawn KilledPawn, class<Da
 {
     Super.Killed( Killer, Killed, KilledPawn, damageType );
 
-    SwatPlayerReplicationInfo(Killed.PlayerReplicationInfo).COOPPlayerStatus = STATUS_Incapacitated;
+    if (Killed != None && SwatPlayerReplicationInfo(Killed.PlayerReplicationInfo) != None)
+        SwatPlayerReplicationInfo(Killed.PlayerReplicationInfo).COOPPlayerStatus = STATUS_Incapacitated;
 }
 
 

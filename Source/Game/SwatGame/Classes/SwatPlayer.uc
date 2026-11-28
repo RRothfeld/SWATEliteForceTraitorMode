@@ -2517,15 +2517,24 @@ Function ReactToFlashbangGrenade(
 		PlayerFlashbangStunDuration *= DistanceEffect;
   	}
 
-    PlayerController(Controller).PlayerCalcView(ViewTarget, CameraLocation, CameraRotation);
     FOVMatters = Level.NetMode == NM_Standalone || Level.IsPlayingCOOP;
-    CanSee =   !HasVisionProtection
-            && (!FOVMatters
-            ||  PointWithinInfiniteCone(
-					 CameraLocation,
-					 Vector(CameraRotation),
-					 GrenadeLocation,
-					 Controller.FOVAngle * DEGREES_TO_RADIANS));
+    if (PlayerController(Controller) != None)
+    {
+        PlayerController(Controller).PlayerCalcView(ViewTarget, CameraLocation, CameraRotation);
+        CanSee =   !HasVisionProtection
+                && (!FOVMatters
+                ||  PointWithinInfiniteCone(
+    					 CameraLocation,
+    					 Vector(CameraRotation),
+    					 GrenadeLocation,
+    					 Controller.FOVAngle * DEGREES_TO_RADIANS));
+    }
+    else
+    {
+        CameraLocation = GetViewPoint();
+        CameraRotation = Rotation;
+        CanSee = !HasVisionProtection && !FOVMatters;
+    }
 log("TMC FOVMatters="$FOVMatters$", CanSee="$CanSee);
     if  (class'SwatPlayerConfig'.static.GetTestingCameraEffects() ||  (Distance <= StunRadius && CanSee))
     {
@@ -2533,7 +2542,7 @@ log("TMC FOVMatters="$FOVMatters$", CanSee="$CanSee);
         {
             FlashbangedTimer.StartTimer(PlayerFlashbangStunDuration, false, true);   //don't loop, reset if already running
 
-            if ( Controller.GetStateName() != 'BeingCuffed' && Controller.GetStateName() != 'BeingUncuffed' )
+            if ( Controller != None && Controller.GetStateName() != 'BeingCuffed' && Controller.GetStateName() != 'BeingUncuffed' )
             {
                 Reason = 'ReactingToNonlethal';
                 NewControllerState = 'PlayerWalking';
@@ -2563,7 +2572,7 @@ log("TMC FOVMatters="$FOVMatters$", CanSee="$CanSee);
         UpdateNonLethalEffectEvents();
 
         // RPC to client who is AutonomousProxy.
-        if ( Controller != Level.GetLocalPlayerController() )
+        if ( Controller != None && Controller != Level.GetLocalPlayerController() )
             ClientDoFlashbangReaction();
     }
 
@@ -2665,7 +2674,7 @@ function ReactToCSGas( Actor GasContainer,
     {
         GassedTimer.StartTimer(Duration, false, true);              //don't loop, reset if already running
 
-        if ( Controller.GetStateName() != 'BeingCuffed' && Controller.GetStateName() != 'BeingUncuffed' )
+        if ( Controller != None && Controller.GetStateName() != 'BeingCuffed' && Controller.GetStateName() != 'BeingUncuffed' )
         {
             Reason = 'ReactingToNonlethal';
             NewControllerState = 'PlayerWalking';
@@ -2695,7 +2704,7 @@ function ReactToCSGas( Actor GasContainer,
     UpdateNonLethalEffectEvents();
 
     // RPC to client who is AutonomousProxy.
-    if ( Controller != Level.GetLocalPlayerController() )
+    if ( Controller != None && Controller != Level.GetLocalPlayerController() )
         ClientDoGassedReaction( Duration );
 }
 
@@ -2763,7 +2772,7 @@ private function ApplyDazedEffect(float PlayerStingDuration, float HeavilyArmore
     {
         StungTimer.StartTimer(LastStungDuration, false, true);    //don't loop, reset if already running
 
-        if ( Controller.GetStateName() != 'BeingCuffed' && Controller.GetStateName() != 'BeingUncuffed' )
+        if ( Controller != None && Controller.GetStateName() != 'BeingCuffed' && Controller.GetStateName() != 'BeingUncuffed' )
         {
             Reason = 'ReactingToNonlethal';
             NewControllerState = 'PlayerWalking';
@@ -2791,7 +2800,7 @@ private function ApplyDazedEffect(float PlayerStingDuration, float HeavilyArmore
     UpdateNonLethalEffectEvents();
 
     // RPC to client who is AutonomousProxy.
-    if ( Controller != Level.GetLocalPlayerController() )
+    if ( Controller != None && Controller != Level.GetLocalPlayerController() )
         ClientDoStungReaction( LastStungDuration, LastStingWeapon );
 }
 
@@ -3036,7 +3045,7 @@ function ReactToBeingPepperSprayed( Actor PepperSpray,
     {
         PepperSprayedTimer.StartTimer(PlayerDuration, false, true);     //don't loop, reset if already running
 
-        if ( Controller.GetStateName() != 'BeingCuffed' && Controller.GetStateName() != 'BeingUncuffed' )
+        if ( Controller != None && Controller.GetStateName() != 'BeingCuffed' && Controller.GetStateName() != 'BeingUncuffed' )
         {
             Reason = 'ReactingToNonlethal';
             NewControllerState = 'PlayerWalking';
@@ -3066,7 +3075,7 @@ function ReactToBeingPepperSprayed( Actor PepperSpray,
     UpdateNonLethalEffectEvents();
 
     // RPC to client who is AutonomousProxy.
-    if ( Controller != Level.GetLocalPlayerController() )
+    if ( Controller != None && Controller != Level.GetLocalPlayerController() )
         ClientDoPepperSprayedReaction( PlayerDuration );
 }
 
@@ -3115,7 +3124,7 @@ function ReactToBeingTased( Actor Taser, float PlayerDuration, float AIDuration 
     {
         TasedTimer.StartTimer(PlayerDuration, false, true);             //don't loop, reset if already running
 
-        if ( Controller.GetStateName() != 'BeingCuffed' && Controller.GetStateName() != 'BeingUncuffed' )
+        if ( Controller != None && Controller.GetStateName() != 'BeingCuffed' && Controller.GetStateName() != 'BeingUncuffed' )
         {
             Reason = 'ReactingToNonlethal';
             NewControllerState = 'PlayerWalking';
@@ -3146,7 +3155,7 @@ function ReactToBeingTased( Actor Taser, float PlayerDuration, float AIDuration 
     UpdateNonLethalEffectEvents();
 
     // RPC to client who is AutonomousProxy.
-    if ( Controller != Level.GetLocalPlayerController() )
+    if ( Controller != None && Controller != Level.GetLocalPlayerController() )
         ClientDoTasedReaction( PlayerDuration );
 }
 

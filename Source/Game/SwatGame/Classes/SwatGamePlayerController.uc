@@ -4201,7 +4201,8 @@ state BeingCuffed
 		bPressedJump = false;
 		//myHUD.bShowScores = false;
 
-        Pawn.SetPhysics(PHYS_Walking);
+        if (Pawn != None)
+            Pawn.SetPhysics(PHYS_Walking);
         if( self == level.GetlocalPlayerController() )
             GetHudPage().Overlay.Show();
 
@@ -4233,13 +4234,38 @@ state BeingCuffed
 
     simulated function GetRidOfPawn()
     {
+        local NetTeam PawnTeam;
+
         if (Level.GetEngine().EnableDevTools)
             mplog( self$"---SGPC::GetRidOfPawn() in state 'BeingCuffed'." );
 
         if (SwatPlayer != None)
         {
-            SwatPlayer.Destroy();
-			SwatPlayer = None;
+            // Traitor mod: keep arrested traitor pawns (and COOP arrested pawns) visible in the world
+            if (SwatPlayer.IsTraitor() || Level.IsCOOPServer || Level.IsPlayingCOOP)
+            {
+                if (bPlayerIsCuffed)
+                {
+                    SwatPlayer.Velocity = vect(0,0,0);
+                    SwatPlayer.Acceleration = vect(0,0,0);
+                    SwatPlayer.SetPhysics(PHYS_Walking);
+                }
+
+                if (Level.NetMode != NM_Client && NetPlayer(SwatPlayer) != None)
+                {
+                    if (PlayerReplicationInfo != None)
+                        PawnTeam = NetTeam(PlayerReplicationInfo.Team);
+                    if (PawnTeam == None)
+                        PawnTeam = NetPlayer(SwatPlayer).GetNetTeam();
+                    if (PawnTeam != None)
+                        PawnTeam.AddNetPlayerToDestroy(NetPlayer(SwatPlayer));
+                }
+            }
+            else
+            {
+                SwatPlayer.Destroy();
+            }
+            SwatPlayer = None;
         }
     }
 
