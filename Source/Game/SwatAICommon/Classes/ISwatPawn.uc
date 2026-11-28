@@ -35,3 +35,5 @@ simulated function bool IsStung();          // is under effect of a sting grenad
 simulated function bool IsTased();          // is under effect of a taser
 
 ///////////////////////////////////////////////////////////////////////////////
+// Traitor mod
+simulated function bool IsTraitor();

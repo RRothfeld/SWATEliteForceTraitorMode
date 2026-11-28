@@ -192,3 +192,8 @@ function float GetBulkQualifyModifier() {
   assertWithDescription(false, "GetBulkQualifyModifier() called on LoadOutValidationBase. Don't do this; call it on a LoadOut or DynamicLoadOutSpec instead.");
   return 0.0;
 }
+
+// Traitor mod
+function string GetCustomSkinSpec() {
+  return CustomSkinSpec;
+}

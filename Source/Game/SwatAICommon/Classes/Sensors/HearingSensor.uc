@@ -32,6 +32,13 @@ function bool WillListenToSound(Name SoundCategory)
 
 function OnListenerHeardNoise(Pawn Listener, Actor SoundMaker, vector SoundOrigin, Name SoundCategory)
 {
+	// Traitor mod: ignore sounds if the weapons owner is a traitor pawns
+	if (SoundMaker.Owner.Owner.IsA('SwatPawn'))
+	{
+		if (ISwatPawn(SoundMaker.Owner.Owner).IsTraitor())
+			return;
+	}
+	
 	if (WillListenToSound(SoundCategory))
 	{
 		LastSoundMaker         = SoundMaker;

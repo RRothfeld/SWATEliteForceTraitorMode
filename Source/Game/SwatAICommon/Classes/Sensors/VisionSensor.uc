@@ -3,7 +3,8 @@
 // sensor that keeps track of all currently interesting and visible pawns
 // - slightly modified version of the AI_EnemySensor from Marc Atkin in IGA
 
-class VisionSensor extends Tyrion.AI_Sensor implements IVisionNotification;
+class VisionSensor extends Tyrion.AI_Sensor implements IVisionNotification
+	config(SwatGame);
 ///////////////////////////////////////////////////////////////////////////////
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -28,6 +29,13 @@ const MaxSecondsConsideredRecent = 5.0;
 function OnViewerSawPawn(Pawn Viewer, Pawn Seen)
 {
 	local int i;
+	
+	// Traitor mod: ignore traitor pawns
+	if (Seen.IsA('SwatPawn'))
+	{
+		if (ISwatPawn(Seen).IsTraitor())
+			return;
+	}
 
 	// don't add guys that aren't conscious
 	if (! class'Pawn'.static.checkConscious(Seen))

@@ -256,6 +256,12 @@ var private Rotator LastAimRotator;
 // dbeswick: havok character interaction
 var config float HavokObjectInteractionFactor;
 
+// Traitor mod - is overweritten by SwatPlayer
+simulated function bool IsTraitor()
+{
+    return false;
+}
+
 ///////////////////////////////////////////////////////////////////////////////
 
 replication

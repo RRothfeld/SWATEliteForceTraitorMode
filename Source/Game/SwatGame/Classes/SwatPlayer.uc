@@ -91,7 +91,7 @@ var config Rotator StingViewEffectAmplitude;
 var config float StingInputEffectAmplitude;
 // end revertu
 var config float Unused8;
-var config float Unused9;
+var config float Unused9; // used for Traitor mod
 
 var bool EquipOtherAfterUsed;                   //if true,
 var EquipmentSlot SlotForReequip;               //if TryToReequipAfterUsed is set, then SlotForReequip records the EquipmentSlot that should be used to try to reequip
@@ -156,6 +156,15 @@ replication
         ClientDoPepperSprayedReaction, ClientDoTasedReaction,
         bIsUsingOptiwand, bHasBeenReportedToTOC, ClientPlayEmptyFired, ArmInjuryFlags,
         ClientSetItemAvailableCount;
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// Traitor mod - overwrites SwatPawn
+simulated function bool IsTraitor()
+{
+	if(Unused9 == 1)
+		return true;
+	return false;
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -568,6 +577,15 @@ simulated function ReceiveLoadOut(OfficerLoadOut inLoadOut)
 	ChangeAnimation();
 
     DoDefaultEquip(); // Does nothing if NM_Client.
+    
+        
+    // Traitor mod - if skin contains traitor (case insensitive) turn traitor on
+	if(InStr(Caps(inLoadOut.GetCustomSkinSpec()), "SUSPECT") != -1) {
+		mplog( self$"---Traitor activated based on "$inLoadOut.GetCustomSkinSpec());
+		Unused9 = 1;
+	} else {
+		Unused9 = 0;
+	}
 }
 
 simulated function SetPlayerSkins( OfficerLoadOut inLoadOut )
