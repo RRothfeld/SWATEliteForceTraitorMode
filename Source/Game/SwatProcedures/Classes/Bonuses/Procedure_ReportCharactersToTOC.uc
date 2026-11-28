@@ -68,7 +68,7 @@ function OnPawnDied(Pawn Pawn, Actor Killer, bool WasAThreat)
 // IInterested_GameEvent_PawnArrested implementation
 function OnPawnArrested( Pawn Pawn, Pawn Arrester )
 {
-    if (Pawn.IsA('IAmReportableCharacter'))
+    if (Pawn.IsA('IAmReportableCharacter') && !Pawn.IsA('SwatPlayer'))
         AddReportableCharacter(IAmReportableCharacter(Pawn), 'PawnArrested');
 }
 

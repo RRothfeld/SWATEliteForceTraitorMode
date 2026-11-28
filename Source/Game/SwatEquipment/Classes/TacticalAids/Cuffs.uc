@@ -82,8 +82,8 @@ simulated function OnInterrupted()
 
 simulated function bool ShouldUseAlternate()
 {
-    //use alternate animations in adversarial multiplayer
-    return Level.NetMode != NM_Standalone && !Level.IsPlayingCOOP;
+    //use alternate animations in adversarial multiplayer, or when cuffing a player (e.g. traitor in COOP)
+    return Level.NetMode != NM_Standalone && (!Level.IsPlayingCOOP || (Other != None && Other.IsA('SwatPlayer')));
 }
 
 // IAmAQualifiedUseEquipment implementation

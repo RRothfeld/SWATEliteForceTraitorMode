@@ -1234,8 +1234,18 @@ function ServerRequestQualify( Actor DefaultFireFocusActor )
     theNetPlayer = NetPlayer( DefaultFireFocusActor );
     if ( theNetPlayer != None )
     {
-        if ( theEquipment.IsA( 'Cuffs' ) && !theNetPlayer.CanBeArrestedNow() )
-            return;
+        if ( theEquipment.IsA( 'Cuffs' ) )
+        {
+            if ( theNetPlayer == self
+                || !theNetPlayer.CanBeArrestedNow()
+                || theNetPlayer.IsBeingArrestedNow() )
+                return;
+
+            // Traitor mod: allow cuffing traitors even in COOP; otherwise only opposing team in non-COOP MP
+            if ( !theNetPlayer.IsTraitor()
+                && (Level.IsPlayingCOOP || NetPlayer(self) == None || NetPlayer(self).GetTeamNumber() == theNetPlayer.GetTeamNumber()) )
+                return;
+        }
 
         if ( theEquipment.IsA( 'Toolkit' ) && !theNetPlayer.CanBeUnarrestedNow() )
             return;

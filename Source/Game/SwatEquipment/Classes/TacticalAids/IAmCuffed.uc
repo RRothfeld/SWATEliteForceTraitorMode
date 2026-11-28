@@ -9,6 +9,15 @@ simulated function bool AllowedToPassItem()
 	return false;
 }
 
+simulated function SelectModelClasses(out class<HandheldEquipmentModel> SelectedFirstPersonModelClass, out class<HandheldEquipmentModel> SelectedThirdPersonModelClass)
+{
+	Super.SelectModelClasses(SelectedFirstPersonModelClass, SelectedThirdPersonModelClass);
+
+	// Players in COOP (e.g. traitors) need the MP third-person cuffed animations rather than the AI kneeling ones
+	if (Level.NetMode != NM_Standalone && Owner != None && Owner.IsA('SwatPlayer') && MPThirdPersonModelClass != None)
+		SelectedThirdPersonModelClass = MPThirdPersonModelClass;
+}
+
 defaultproperties
 {
     Slot=SLOT_IAmCuffed

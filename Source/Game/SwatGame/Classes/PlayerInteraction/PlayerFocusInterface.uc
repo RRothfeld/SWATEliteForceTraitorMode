@@ -439,12 +439,17 @@ function bool ContextMatches(SwatPlayer Player, Actor Target, PlayerInterfaceCon
 				return false; // PvP FIXME
 				break;
 			case 'CuffsOnPlayer':
-				return false; // PvP FIXME
+			case 'ArrestablePlayer':
+				if ( SwatPawn(Target) != None
+					&& !SwatPawn(Target).IsBeingArrestedNow()
+					&& (SwatPawn(Target).IsTraitor()
+						|| (!Level.IsPlayingCOOP && NetPlayer(Player) != None && NetPlayer(Target) != None && NetPlayer(Player).GetTeamNumber() != NetPlayer(Target).GetTeamNumber())) )
+				{
+					break;
+				}
+				return false;
 				break;
 			case 'ToolkitOnArrestedVIP':
-				return false; // PvP FIXME
-				break;
-			case 'ArrestablePlayer':
 				return false; // PvP FIXME
 				break;
 		}

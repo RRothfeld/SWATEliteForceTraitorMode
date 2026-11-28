@@ -383,6 +383,29 @@ function bool TogglePlayerTeamLock(SwatGamePlayerController P)
 	return true;
 }
 
+// OnPawnArrested -- update COOP status and reselect leader if an arrested player (e.g. traitor) was leader
+function OnPawnArrested( Pawn player, Pawn Arrester )
+{
+	local SwatGamePlayerController SGPC;
+	local SwatPlayerReplicationInfo SPRI;
+
+	Super.OnPawnArrested(player, Arrester);
+
+	if (player != None)
+		SGPC = SwatGamePlayerController(player.Controller);
+
+	if (SGPC != None)
+	{
+		SPRI = SwatPlayerReplicationInfo(SGPC.PlayerReplicationInfo);
+		if (SPRI != None)
+		{
+			SPRI.COOPPlayerStatus = STATUS_Incapacitated;
+			if (SPRI.IsLeader)
+				SelectLeader(NetTeam(SPRI.Team));
+		}
+	}
+}
+
 // OnPlayerDied -- must reselect leader if leader dies
 function OnPlayerDied( PlayerController player, Controller killer )
 {
