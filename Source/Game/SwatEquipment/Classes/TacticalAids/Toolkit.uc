@@ -45,6 +45,19 @@ simulated function bool ShouldUseAlternate()
     return Other.IsA('Door');
 }
 
+simulated function float GetQualifyModifier()
+{
+    local float Modifier;
+
+    Modifier = Super.GetQualifyModifier();
+
+    // Traitor mod: traitors lock/unlock doors faster than normal officers
+    if (Other != None && Other.IsA('Door') && SwatPawn(Owner) != None && SwatPawn(Owner).IsTraitor())
+        Modifier *= 0.5;
+
+    return Modifier;
+}
+
 simulated function float GetQualifyDuration()
 {
     return IAmUsedByToolkit(Other).GetQualifyTimeForToolkit() * GetQualifyModifier();
