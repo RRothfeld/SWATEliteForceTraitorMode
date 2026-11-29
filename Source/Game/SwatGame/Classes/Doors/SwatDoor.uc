@@ -1498,7 +1498,7 @@ simulated state Opening extends Moving
     {
 		NotifyRegistrantsDoorOpening();
 
-        if ( IsBoobyTrapped() && !GetLastInteractor().IsA('SwatEnemy') && !GetLastInteractor().IsA('SwatHostage') )
+        if ( IsBoobyTrapped() && !GetLastInteractor().IsA('SwatEnemy') && !GetLastInteractor().IsA('SwatHostage') && (SwatPawn(GetLastInteractor()) == None || !SwatPawn(GetLastInteractor()).IsTraitor()) )
         {
             assert(BoobyTrap != None);
             BoobyTrap.OnTriggeredByDoor(GetLastInteractor());
