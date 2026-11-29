@@ -151,6 +151,8 @@ function goalNotAchievedCB( AI_Goal goal, AI_Action child, ACT_ErrorCodes errorC
 
 function OnSensorMessage( AI_Sensor sensor, AI_SensorData value, Object userData )
 {
+	local Pawn LastInteractor;
+
 	super.OnSensorMessage(sensor, value, userData);
 
 	if (sensor == DoorOpeningSensor)
@@ -160,6 +162,16 @@ function OnSensorMessage( AI_Sensor sensor, AI_SensorData value, Object userData
 
 		// it better be a door!
 		assert(value.objectData.IsA('Door'));
+
+		// Traitor mod: ignore door openings triggered by a traitor so barricaded suspects don't shoot at the door
+		if (ISwatDoor(Door(value.objectData)) != None)
+		{
+			LastInteractor = ISwatDoor(Door(value.objectData)).GetLastInteractor();
+			if ((LastInteractor != None) && LastInteractor.IsA('SwatPawn') && ISwatPawn(LastInteractor).IsTraitor())
+			{
+				return;
+			}
+		}
 
 		if (isIdle())
 		{

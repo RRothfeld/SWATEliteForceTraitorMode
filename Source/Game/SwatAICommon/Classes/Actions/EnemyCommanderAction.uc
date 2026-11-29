@@ -749,9 +749,10 @@ function OnHeardNoise()
 
 			LastDoorInteractor = ISwatDoor(HeardActor).GetLastInteractor();
 
-			// if the other actor isn't a threat to us, ignore the door sound
+			// if the other actor isn't a threat to us (or is a traitor), ignore the door sound
 			// yes this is cheating...  so sue me.
-			if (ISwatAI(m_Pawn).IsOtherActorAThreat(LastDoorInteractor))
+			if (ISwatAI(m_Pawn).IsOtherActorAThreat(LastDoorInteractor) &&
+				!((LastDoorInteractor != None) && LastDoorInteractor.IsA('SwatPawn') && ISwatPawn(LastDoorInteractor).IsTraitor()))
 			{
 				if (ISwatEnemy(m_Pawn).GetCurrentState() == EnemyState_Aware && HasLineOfSightToDoor(Door(HeardActor)))
 				{
