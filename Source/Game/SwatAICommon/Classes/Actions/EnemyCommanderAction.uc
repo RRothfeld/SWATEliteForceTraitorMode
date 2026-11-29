@@ -625,6 +625,24 @@ function OnPawnLostVisionNotification()
 	}
 }
 
+function bool OnSawTraitor(Pawn SeenTraitor)
+{
+	if (CanGlanceAtTraitor(SeenTraitor) &&
+		(CurrentEnemy == None) &&
+		(CurrentInitialReactionGoal == None) &&
+		(CurrentEngageOfficerGoal == None) &&
+		((CurrentInvestigateGoal == None) || CurrentInvestigateGoal.hasCompleted()) &&
+		((CurrentBarricadeGoal == None) || CurrentBarricadeGoal.hasCompleted()) &&
+		((CurrentConverseWithHostagesGoal == None) || CurrentConverseWithHostagesGoal.hasCompleted()) &&
+		((CurrentPickUpWeaponGoal == None) || CurrentPickUpWeaponGoal.hasCompleted()))
+	{
+		RotateToRotation(rotator(SeenTraitor.Location - m_Pawn.Location), 50);
+		return true;
+	}
+
+	return false;
+}
+
 private function ActivateLostPawnTimer()
 {
 	if (LostPawnTimer == None)

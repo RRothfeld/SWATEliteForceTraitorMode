@@ -21,6 +21,9 @@ var array<Pawn> RecentlyLostPawns;
 var array<float> RecentlyLostTimes;
 
 const MaxSecondsConsideredRecent = 5.0;
+const kTraitorGlanceCooldown = 8.0;
+
+var private float NextTraitorGlanceTime;
 
 ///////////////////////////////////////////////////////////////////////////////
 //
@@ -29,17 +32,26 @@ const MaxSecondsConsideredRecent = 5.0;
 function OnViewerSawPawn(Pawn Viewer, Pawn Seen)
 {
 	local int i;
-	
-	// Traitor mod: ignore traitor pawns
-	if (Seen.IsA('SwatPawn'))
-	{
-		if (ISwatPawn(Seen).IsTraitor())
-			return;
-	}
 
 	// don't add guys that aren't conscious
 	if (! class'Pawn'.static.checkConscious(Seen))
 		return;
+
+	// Traitor mod: keep traitors out of VisionSensor.Pawns (non-hostile),
+	// and allow a cooled-down glance for hostages (H2) and suspects (E1)
+	if (Seen.IsA('SwatPawn') && ISwatPawn(Seen).IsTraitor())
+	{
+		if ((Viewer.Level.TimeSeconds >= NextTraitorGlanceTime) &&
+			(ISwatAI(Viewer) != None) &&
+			(ISwatAI(Viewer).GetCommanderAction() != None))
+		{
+			if (ISwatAI(Viewer).GetCommanderAction().OnSawTraitor(Seen))
+			{
+				NextTraitorGlanceTime = Viewer.Level.TimeSeconds + kTraitorGlanceCooldown;
+			}
+		}
+		return;
+	}
 
 	// make sure Seen isn't already on the list
 	for ( i = 0; i < Pawns.length; i++ )

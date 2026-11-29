@@ -163,6 +163,17 @@ function OnPawnLostVisionNotification()
 	// nothing yet.
 }
 
+function bool OnSawTraitor(Pawn SeenTraitor)
+{
+	if (CanGlanceAtTraitor(SeenTraitor) && !IsInDanger() && (Rescuer == None))
+	{
+		RotateToRotation(rotator(SeenTraitor.Location - m_Pawn.Location), 50);
+		return true;
+	}
+
+	return false;
+}
+
 ///////////////////////////////////////////////////////////////////////////////
 //
 // Damage

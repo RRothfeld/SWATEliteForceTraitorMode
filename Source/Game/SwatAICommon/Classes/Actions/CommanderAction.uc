@@ -394,6 +394,31 @@ function OnSensorMessage( AI_Sensor sensor, AI_SensorData value, Object userData
 // Events that should be overridden
 function OnPawnEncounteredVisionNotification();
 function OnPawnLostVisionNotification();
+
+protected function bool CanGlanceAtTraitor(Pawn SeenTraitor)
+{
+	return (SeenTraitor != None) &&
+		!m_Pawn.IsCompliant() &&
+		!m_Pawn.IsArrested() &&
+		!m_Pawn.IsIncapacitated() &&
+		(CurrentPatrolGoal == None) &&
+		(CurrentRestrainedGoal == None) &&
+		(CurrentComplianceGoal == None) &&
+		(CurrentFlashbangedGoal == None) &&
+		(CurrentGassedGoal == None) &&
+		(CurrentPepperSprayedGoal == None) &&
+		(CurrentReactToBeingShotGoal == None) &&
+		(CurrentTasedGoal == None) &&
+		(CurrentStunnedByC2Goal == None) &&
+		(CurrentStungGoal == None) &&
+		(CurrentMoveToActorGoal == None) &&
+		((CurrentRotateTowardRotationGoal == None) || CurrentRotateTowardRotationGoal.hasCompleted());
+}
+
+function bool OnSawTraitor(Pawn SeenTraitor)
+{
+	return false;
+}
 function OnHeardNoise();
 function OnThreatened();
 function OnNoLongerThreatened();
