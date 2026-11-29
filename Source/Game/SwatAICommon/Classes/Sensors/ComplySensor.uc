@@ -11,5 +11,8 @@ class ComplySensor extends Tyrion.AI_Sensor;
 
 function NotifyComply(Pawn Requester)
 {
+	if (Requester == None || (Requester.IsA('SwatPawn') && ISwatPawn(Requester).IsTraitor()))
+		return;
+
 	SetObjectValue(Requester);
 }

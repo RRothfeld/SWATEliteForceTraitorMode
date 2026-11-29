@@ -5882,6 +5882,16 @@ function ServerIssueCompliance( optional string VoiceTag )
             return;
         }
 
+        // Traitor mod: traitors cannot force compliance and shout a random suspect line instead
+        if ( IsTraitorPawn() )
+        {
+            if ( Pawn != None && class'Pawn'.static.checkConscious(Pawn) && VoiceTag != "" )
+            {
+                BroadcastRandomTraitorComplianceLine();
+            }
+            return;
+        }
+
 	    // IssueCompliance returns true if any character that listens to us has a weapon equipped
 	    ACharacterHasAWeaponEquipped = SwatPawn(Pawn).IssueCompliance();
 
@@ -5928,6 +5938,59 @@ function ServerIssueCompliance( optional string VoiceTag )
 simulated function bool CanIssueCompliance()
 {
     return ComplianceTimer == None || !ComplianceTimer.IsRunning();
+}
+
+private function BroadcastRandomTraitorComplianceLine()
+{
+    local name SuspectLine;
+
+    switch (Rand(35))
+    {
+        case 0:  SuspectLine = 'ms1_AnnouncedNonCompliant'; break;
+        case 1:  SuspectLine = 'ms1_AnnouncedSpottedOfficer'; break;
+        case 2:  SuspectLine = 'ms1_AnnouncedSpottedOfficerSurprised'; break;
+        case 3:  SuspectLine = 'ms1_CalledForHelp'; break;
+        case 4:  SuspectLine = 'ms1_ReactedDownOfficer'; break;
+        case 5:  SuspectLine = 'ms1_RepliedToHostage'; break;
+        case 6:  SuspectLine = 'ms1_ShotAtBreachedDoor'; break;
+        case 7:  SuspectLine = 'ms1_TalkedToHostage'; break;
+        case 8:  SuspectLine = 'ms1_ThreatenedHostage'; break;
+        case 9:  SuspectLine = 'ms2_AnnouncedNonCompliant'; break;
+        case 10: SuspectLine = 'ms2_AnnouncedSpottedOfficer'; break;
+        case 11: SuspectLine = 'ms2_AnnouncedSpottedOfficerSurprised'; break;
+        case 12: SuspectLine = 'ms2_CalledForHelp'; break;
+        case 13: SuspectLine = 'ms2_ReactedDownOfficer'; break;
+        case 14: SuspectLine = 'ms2_RepliedToHostage'; break;
+        case 15: SuspectLine = 'ms2_ShotAtBreachedDoor'; break;
+        case 16: SuspectLine = 'ms2_TalkedToHostage'; break;
+        case 17: SuspectLine = 'ms2_ThreatenedHostage'; break;
+        case 18: SuspectLine = 'ms3_AnnouncedNonCompliant'; break;
+        case 19: SuspectLine = 'ms3_AnnouncedSpottedOfficer'; break;
+        case 20: SuspectLine = 'ms3_AnnouncedSpottedOfficerSurprised'; break;
+        case 21: SuspectLine = 'ms3_CalledForHelp'; break;
+        case 22: SuspectLine = 'ms3_ReactedDownOfficer'; break;
+        case 23: SuspectLine = 'ms3_RepliedToHostage'; break;
+        case 24: SuspectLine = 'ms3_ShotAtBreachedDoor'; break;
+        case 25: SuspectLine = 'ms3_TalkedToHostage'; break;
+        case 26: SuspectLine = 'ms3_ThreatenedHostage'; break;
+        case 27: SuspectLine = 'ms4_AnnouncedNonCompliant'; break;
+        case 28: SuspectLine = 'ms4_AnnouncedSpottedOfficer'; break;
+        case 29: SuspectLine = 'ms4_AnnouncedSpottedOfficerSurprised'; break;
+        case 30: SuspectLine = 'ms4_CalledForHelp'; break;
+        case 31: SuspectLine = 'ms4_ReactedDownOfficer'; break;
+        case 32: SuspectLine = 'ms4_RepliedToHostage'; break;
+        case 33: SuspectLine = 'ms4_TalkedToHostage'; break;
+        case 34: SuspectLine = 'ms4_ThreatenedHostage'; break;
+    }
+
+    if ( Level.NetMode != NM_Standalone )
+    {
+        Pawn.BroadcastSoundEffectSpecification(SuspectLine, Pawn);
+    }
+    else
+    {
+        TriggerSoundEffectSpecification(SuspectLine, Pawn, None, -1);
+    }
 }
 
 simulated function StartIssueComplianceTimer()

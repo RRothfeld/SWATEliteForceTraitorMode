@@ -1766,6 +1766,9 @@ simulated function bool CanIssueComplianceTo(Pawn otherPawn)
 {
 	assert(otherPawn != None);
 
+	if (IsTraitor())
+		return false;
+
 	// if the other pawn is a swat ai character, within the correct distance,
 	// and there is line of sight to the character
 	if (otherPawn.IsA('SwatAICharacter') &&
@@ -1788,6 +1791,9 @@ simulated function bool HasFiredWeaponEquipped()
 
 simulated function IssueComplianceTo(Pawn TargetPawn)
 {
+	if (IsTraitor())
+		return;
+
 	assert(TargetPawn != None);
 	assert(TargetPawn.IsA('SwatAICharacter'));
 	assert(SwatCharacterResource(TargetPawn.characterAI).CommonSensorAction.GetComplySensor() != None);
@@ -1873,6 +1879,9 @@ simulated function bool IssueCompliance()
 {
 	local Pawn Iter;
 	local bool ACharacterHasAWeaponEquipped;
+
+	if (IsTraitor())
+		return false;
 
 	for(Iter = Level.pawnList; Iter != None; Iter = Iter.nextPawn)
 	{
