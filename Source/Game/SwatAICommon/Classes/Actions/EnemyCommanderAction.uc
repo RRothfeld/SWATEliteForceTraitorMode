@@ -676,6 +676,11 @@ private function TriggerShotAFriendSpeech(Pawn EnemyInstigator)
 //
 // Hearing Response
 
+private function bool IsTraitorPawn(Pawn TestPawn)
+{
+	return (TestPawn != None) && TestPawn.IsA('SwatPawn') && ISwatPawn(TestPawn).IsTraitor();
+}
+
 private function bool DoesSoundCauseUsToKnowAboutPawn(name inSoundCategory)
 {
 	return (inSoundCategory == 'OfficerYelling');
@@ -729,7 +734,7 @@ function OnHeardNoise()
 	else
 	{
 		//
-		if ((HeardPawn != None) && ISwatAI(m_Pawn).IsOtherActorAThreat(HeardPawn) && m_Pawn.LineOfSightTo(HeardPawn) &&
+		if ((HeardPawn != None) && !IsTraitorPawn(HeardPawn) && ISwatAI(m_Pawn).IsOtherActorAThreat(HeardPawn) && m_Pawn.LineOfSightTo(HeardPawn) &&
 			(DoesSoundCauseUsToKnowAboutPawn(SoundCategory) || DoWeKnowAboutPawn(HeardPawn)))
 		{
 	//		log(m_Pawn.Name $ " going to encounter enemy");
@@ -751,8 +756,7 @@ function OnHeardNoise()
 
 			// if the other actor isn't a threat to us (or is a traitor), ignore the door sound
 			// yes this is cheating...  so sue me.
-			if (ISwatAI(m_Pawn).IsOtherActorAThreat(LastDoorInteractor) &&
-				!((LastDoorInteractor != None) && LastDoorInteractor.IsA('SwatPawn') && ISwatPawn(LastDoorInteractor).IsTraitor()))
+			if (ISwatAI(m_Pawn).IsOtherActorAThreat(LastDoorInteractor) && !IsTraitorPawn(LastDoorInteractor))
 			{
 				if (ISwatEnemy(m_Pawn).GetCurrentState() == EnemyState_Aware && HasLineOfSightToDoor(Door(HeardActor)))
 				{
@@ -821,10 +825,13 @@ private function HandleFootstepNoise(Pawn HeardPawn, vector FootstepSoundOrigin)
 
 		if (CurrentEnemy != None)
 		{
-			ISwatAI(m_pawn).GetKnowledge().UpdateKnowledgeAboutPawn(HeardPawn);
+			if (!IsTraitorPawn(HeardPawn))
+			{
+				ISwatAI(m_pawn).GetKnowledge().UpdateKnowledgeAboutPawn(HeardPawn);
 
-			// EncounterEnemy will take care of engaging this enemy instead of the one we're currently facing
-			EncounterEnemy(HeardPawn);
+				// EncounterEnemy will take care of engaging this enemy instead of the one we're currently facing
+				EncounterEnemy(HeardPawn);
+			}
 		}
 		else
 		{
@@ -1082,6 +1089,11 @@ private function bool ShouldEncounterNewEnemy(Pawn NewEnemy)
 private function bool ShouldEncounterEnemy(Pawn Enemy)
 {
 	assert(Enemy != None);
+
+	if (IsTraitorPawn(Enemy))
+	{
+		return false;
+	}
 
 	// debug info
 	if (m_Pawn.logTyrion)

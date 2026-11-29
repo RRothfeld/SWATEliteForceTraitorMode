@@ -237,7 +237,7 @@ function OnHeardNoise()
 			HeardPawn = Pawn(HeardActor.Owner.Owner);
 		}
 
-		if ((HeardPawn != None) && ISwatAI(m_Pawn).IsOtherActorAThreat(HeardPawn))
+		if ((HeardPawn != None) && !(HeardPawn.IsA('SwatPawn') && ISwatPawn(HeardPawn).IsTraitor()) && ISwatAI(m_Pawn).IsOtherActorAThreat(HeardPawn))
 		{
 			ISwatAI(m_pawn).GetKnowledge().UpdateKnowledgeAboutPawn(HeardPawn);
 
