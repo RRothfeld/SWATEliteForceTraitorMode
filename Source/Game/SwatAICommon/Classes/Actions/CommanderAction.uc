@@ -419,6 +419,7 @@ function bool OnSawTraitor(Pawn SeenTraitor)
 {
 	return false;
 }
+function OnHeardTraitorShout(Pawn TraitorPawn);
 function OnHeardNoise();
 function OnThreatened();
 function OnNoLongerThreatened();

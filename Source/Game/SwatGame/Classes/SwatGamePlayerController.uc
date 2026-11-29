@@ -5991,6 +5991,30 @@ private function BroadcastRandomTraitorComplianceLine()
     {
         TriggerSoundEffectSpecification(SuspectLine, Pawn, None, -1);
     }
+
+    NotifyAIToTraitorShout();
+}
+
+private function NotifyAIToTraitorShout()
+{
+    local Pawn Iter;
+
+    if ( Pawn == None || Level == None )
+        return;
+
+    for ( Iter = Level.pawnList; Iter != None; Iter = Iter.nextPawn )
+    {
+        if ( class'Pawn'.static.checkConscious(Iter) &&
+             (Iter.IsA('SwatEnemy') || Iter.IsA('SwatHostage')) &&
+             (Iter.Controller != None) &&
+             (ISwatAI(Iter) != None) &&
+             (ISwatAI(Iter).GetCommanderAction() != None) &&
+             (VSize(Iter.Location - Pawn.Location) <= 1500.0) &&
+             (Iter.Controller.GetDistanceToSound(Iter, Pawn.Location, Iter.Location) <= 1500.0) )
+        {
+            ISwatAI(Iter).GetCommanderAction().OnHeardTraitorShout(Pawn);
+        }
+    }
 }
 
 simulated function StartIssueComplianceTimer()

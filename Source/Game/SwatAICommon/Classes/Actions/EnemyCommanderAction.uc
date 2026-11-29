@@ -643,6 +643,45 @@ function bool OnSawTraitor(Pawn SeenTraitor)
 	return false;
 }
 
+// E-B & E-C: Suspects become suspicious on hearing a traitor shout (without targeting the traitor)
+// and occasionally echo/reply vocally
+function OnHeardTraitorShout(Pawn TraitorPawn)
+{
+	local bool bHadGoal;
+	local bool bHasGoalNow;
+	local int SpeechChoice;
+
+	if ((TraitorPawn == None) || (HearingSensor == None) || (m_Pawn.Level.TimeSeconds < HearingSensor.NextTraitorShoutReactionTime))
+		return;
+
+	if ((CurrentEnemy != None) || m_Pawn.IsCompliant() || m_Pawn.IsArrested() || m_Pawn.IsIncapacitated())
+		return;
+
+	HearingSensor.NextTraitorShoutReactionTime = m_Pawn.Level.TimeSeconds + 6.0;
+
+	bHadGoal = ((CurrentInvestigateGoal != None && !CurrentInvestigateGoal.hasCompleted()) ||
+				(CurrentBarricadeGoal != None && !CurrentBarricadeGoal.hasCompleted()));
+
+	// E-B: uniform suspicion/alertness toward the shout location
+	BecomeSuspicious(TraitorPawn.Location);
+
+	bHasGoalNow = ((CurrentInvestigateGoal != None && !CurrentInvestigateGoal.hasCompleted()) ||
+				   (CurrentBarricadeGoal != None && !CurrentBarricadeGoal.hasCompleted()));
+
+	// E-C: occasional vocal reply when BecomeSuspicious didn't just spawn a new Investigate/Barricade action
+	// (InvestigateAction and BarricadeAction already roll ReactionSpeechChance=0.5 on start)
+	if ((bHadGoal || !bHasGoalNow) && (FRand() < 0.45))
+	{
+		SpeechChoice = Rand(3);
+		if (SpeechChoice == 0)
+			ISwatEnemy(m_Pawn).GetEnemySpeechManagerAction().TriggerInvestigateSpeech();
+		else if (SpeechChoice == 1)
+			ISwatEnemy(m_Pawn).GetEnemySpeechManagerAction().TriggerBarricadingSpeech();
+		else
+			ISwatEnemy(m_Pawn).GetEnemySpeechManagerAction().TriggerCallForHelpSpeech();
+	}
+}
+
 private function ActivateLostPawnTimer()
 {
 	if (LostPawnTimer == None)

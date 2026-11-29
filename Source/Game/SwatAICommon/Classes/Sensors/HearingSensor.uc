@@ -16,6 +16,7 @@ var Actor				LastSoundMaker;					// who made the sound
 var vector				LastSoundHeardOrigin;			// where the sound was made
 var float				LastSoundHeardTime;				// when the sound happened
 var Name            	LastSoundHeardCategory;			// what the sound is
+var float				NextTraitorShoutReactionTime;	// cooldown for traitor compliance shout reactions
 
 ///////////////////////////////////////////////////////////////////////////////
 //

@@ -174,6 +174,28 @@ function bool OnSawTraitor(Pawn SeenTraitor)
 	return false;
 }
 
+// H-A: Hostages turn toward a nearby traitor shouting suspect lines and may react fearfully
+function OnHeardTraitorShout(Pawn TraitorPawn)
+{
+	if ((TraitorPawn == None) || (HearingSensor == None) || (m_Pawn.Level.TimeSeconds < HearingSensor.NextTraitorShoutReactionTime))
+		return;
+
+	if (!m_Pawn.IsCompliant() && !m_Pawn.IsArrested() && !m_Pawn.IsIncapacitated())
+	{
+		HearingSensor.NextTraitorShoutReactionTime = m_Pawn.Level.TimeSeconds + 6.0;
+
+		if (CanGlanceAtTraitor(TraitorPawn) && !IsInDanger() && (Rescuer == None))
+		{
+			RotateToRotation(rotator(TraitorPawn.Location - m_Pawn.Location), 50);
+		}
+
+		if (FRand() < 0.5)
+		{
+			ISwatHostage(m_Pawn).GetHostageSpeechManagerAction().TriggerInDangerSpeech();
+		}
+	}
+}
+
 ///////////////////////////////////////////////////////////////////////////////
 //
 // Damage
