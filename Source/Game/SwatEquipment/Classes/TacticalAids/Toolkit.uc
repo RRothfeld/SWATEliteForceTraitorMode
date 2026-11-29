@@ -53,7 +53,7 @@ simulated function float GetQualifyModifier()
 
     // Traitor mod: traitors lock/unlock doors faster than normal officers
     if (Other != None && Other.IsA('Door') && SwatPawn(Owner) != None && SwatPawn(Owner).IsTraitor())
-        Modifier *= 0.5;
+        Modifier *= 0.25;
 
     return Modifier;
 }
