@@ -165,6 +165,17 @@ final private function HighGroundCondition QueueExtract()
     return returnType;
 }
 
+final private function bool ActorMatchesSubject( Actor inActor, Name inSubjectType )
+{
+    if ( inActor == None )
+        return false;
+
+    if ( inActor.IsA('SwatPawn') && SwatPawn(inActor).IsTraitor() )
+        return inSubjectType == 'SwatEnemy';
+
+    return inActor.IsA( inSubjectType );
+}
+
 // Return a HighGroundCondition if found in the Conditions array
 final private function HighGroundCondition FindCondition( Actor inSubject, Name inAction, Actor inObject )
 {
@@ -173,9 +184,9 @@ final private function HighGroundCondition FindCondition( Actor inSubject, Name 
 
     for ( ct = 0; ct < Conditions.Length; ct ++ )
     {
-        if ( inSubject.IsA( Conditions[ct].Subject ) && inAction == Conditions[ct].Action )
+        if ( ActorMatchesSubject( inSubject, Conditions[ct].Subject ) && inAction == Conditions[ct].Action )
         {
-            if ( inObject == None || ( inObject.IsA( Conditions[ct].Object ) ) )
+            if ( inObject == None || ActorMatchesSubject( inObject, Conditions[ct].Object ) )
             {
                 // TODO: handle archetypes
                 /*if ( Conditions[ct].Archetype != '' )
