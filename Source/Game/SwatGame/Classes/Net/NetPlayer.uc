@@ -548,7 +548,7 @@ simulated function SwatGamePlayerController GetTraitorOwnerController()
     if ( NetPlayerCoop(self) != None && NetPlayerCoop(self).CuffedOwnerController != None )
         return NetPlayerCoop(self).CuffedOwnerController;
 
-    return SwatGamePlayerController(LastUnPossessedController);
+    return None;
 }
 
 // Return true iff this can be operated by a toolkit now
