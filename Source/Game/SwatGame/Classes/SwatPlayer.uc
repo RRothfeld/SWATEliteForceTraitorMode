@@ -370,7 +370,7 @@ simulated function        SetRotationToViewport(Rotator inNewRotation)
 
 simulated function bool   ShouldDrawViewport()
 {
-    return !checkDead(Self) && !IsIncapacitated() && !IsTraitor();
+    return !checkDead(Self) && !IsIncapacitated();
 }
 
 simulated function bool ShouldDrawReticle()

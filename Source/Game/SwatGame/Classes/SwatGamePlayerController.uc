@@ -952,6 +952,21 @@ simulated private function bool IsTraitorPawn()
         || (SwatPawn(Pawn) != None && SwatPawn(Pawn).IsTraitor());
 }
 
+// Traitors may only observe other traitors; non-traitors may only observe non-traitors
+simulated private function bool CanObserveViewportControllable(IControllableThroughViewport Controllable)
+{
+    local SwatPawn TargetPawn;
+
+    if (Controllable == None)
+        return false;
+
+    TargetPawn = SwatPawn(Controllable.GetViewportOwner());
+    if (IsTraitorPawn())
+        return TargetPawn != None && TargetPawn.IsTraitor();
+
+    return TargetPawn == None || !TargetPawn.IsTraitor();
+}
+
 // This client->server RPC will, if ShouldActivate is true, choose the next
 // available teammate to use as the viewport target. Or, reset the viewport
 // if ShouldActivate is false.
@@ -965,7 +980,7 @@ function ServerActivateOfficerViewport( bool ShouldActivate, optional string Vie
         if( Pawn == None || NetPlayer(Pawn) == None )
             return;
 
-        if ( IsTraitorPawn() )
+        if ( IsTraitorPawn() && ViewportType ~= "sniper" )
         {
             ShouldActivate = false;
         }
@@ -987,8 +1002,10 @@ function ServerActivateOfficerViewport( bool ShouldActivate, optional string Vie
 
             log(self$"--ServerActivateOfficerViewport - ShouldActivate :"$ShouldActivate$", ViewportType = "$ViewportType);
 
+            if ( IsTraitorPawn() )
+                ViewportType = "Traitor";
             // We need to convert the viewport type into co-op teams
-            if(ViewportType ~= "Red")
+            else if(ViewportType ~= "Red")
               ViewportType = "TeamB";
             else if(ViewportType ~= "Blue")
               ViewportType = "TeamA";
@@ -1002,6 +1019,8 @@ function ServerActivateOfficerViewport( bool ShouldActivate, optional string Vie
             }
 
             ReplicatedViewportTeammate = ViewportManager.GetCurrentControllable();
+            if ( ReplicatedViewportTeammate != None && !CanObserveViewportControllable(ReplicatedViewportTeammate) )
+                ReplicatedViewportTeammate = None;
         }
     }
 
@@ -1020,9 +1039,7 @@ simulated private event OnReplicatedViewportTeammateChanged()
 {
     // Show or hide the viewport, depending on what the server->client
     // replicated variable 'ReplicatedViewportTeammate' has changed to.
-    if (ReplicatedViewportTeammate != None
-        && !IsTraitorPawn()
-        && (SwatPawn(ReplicatedViewportTeammate.GetViewportOwner()) == None || !SwatPawn(ReplicatedViewportTeammate.GetViewportOwner()).IsTraitor()))
+    if (ReplicatedViewportTeammate != None && CanObserveViewportControllable(ReplicatedViewportTeammate))
     {
         ViewportManager.Initialize();
         GetHUDPage().ExternalViewport.Show();
@@ -1097,7 +1114,7 @@ simulated function ClientViewportChange( bool ActivateActiveItemViewport )
 // Called on the server side
 simulated function ServerViewportActivate(name StateName, Actor ControllableViewport)
 {
-  if (IsTraitorPawn())
+  if ( ControllableViewport == ViewportManager && !CanObserveViewportControllable(ViewportManager.GetCurrentControllable()) )
     return;
 
   ActiveViewport = ViewportManager;
@@ -1171,7 +1188,7 @@ exec function ControlOfficerViewport()
 {
 	local string ViewportFilter;
 
-    if ( !IsDead() && !IsTraitorPawn() && ViewportManager.ShouldControlViewport() )
+    if ( !IsDead() && ViewportManager.ShouldControlViewport() )
     {
         if ( GetHUDPage().ExternalViewport.bVisible )
         {
@@ -2239,7 +2256,7 @@ exec function ShowViewport(string ViewportType)
 
     log("ShowViewport: "$ViewportType);
 
-    if ( IsTraitorPawn() )
+    if ( IsTraitorPawn() && ViewportType ~= "sniper" )
     {
         if ( HasHUDPage() && GetHUDPage().ExternalViewport.bVisible )
             HideViewport();
