@@ -418,7 +418,6 @@ final function OnMissionObjectiveCompleted(Objective Objective)
         OnCriticalMoment();
     }
     else {
-      SendGlobalMessage("Objective Complete!", 'ObjectiveCompleted');
 	  AdminLog(Objective.Description, 'ObjectiveComplete');
     }
 }
