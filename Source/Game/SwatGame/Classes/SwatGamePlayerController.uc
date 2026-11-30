@@ -1131,7 +1131,10 @@ simulated function ServerViewportActivate(name StateName, Actor ControllableView
 
 simulated function ServerViewportDeactivate()
 {
-  EndState();
+  if (IsInState('ControllingViewport'))
+    GotoState('PlayerWalking');
+  else
+    ActiveViewport = None;
 }
 
 // Set the activate viewport and pipe commands into it
@@ -1144,17 +1147,17 @@ simulated event ActivateViewport(IControllableViewport inNewViewport)
 
     log ( "ActiveViewport actor is: "$Actor(ActiveViewport) );
     log ( "IControllableViewport of Actor is: "$IControllableViewport(Actor(ActiveViewport)) );
-    log("GetControllingStateName:"$inNewViewport.GetControllingStateName());
-    log("GetCurrentControllable:"$inNewViewport.GetCurrentControllable());
 
     if ( ActiveViewport != None )
     {
+        log("GetControllingStateName:"$inNewViewport.GetControllingStateName());
+        log("GetCurrentControllable:"$inNewViewport.GetCurrentControllable());
         log("Going to state: "$ActiveViewport.GetControllingStateName());
         GotoState(ActiveViewport.GetControllingStateName());
         if(!inNewViewport.IsA('Optiwand'))
           ServerViewportActivate(ActiveViewport.GetControllingStateName(), Actor(ActiveViewport));
     }
-    else if(Level.NetMode != NM_Standalone && !inNewViewport.IsA('Optiwand'))
+    else if (Level.NetMode == NM_Client)
     {
       ServerViewportDeactivate();
     }
@@ -1847,32 +1850,35 @@ ignores ActivateViewport;
 
     simulated function EndState()
     {
-        Pawn.SetPhysics(PHYS_Walking);
-        ActiveViewport.OnEndControlling();
+        local IControllableViewport OldViewport;
 
-        // Not necessary to do this if we are the server
-        if(Repo.GuiConfig.SwatGameRole != GAMEROLE_MP_Host)
-        {
-          Global.ActivateViewport( None );
-        }
+        if (Pawn != None)
+            Pawn.SetPhysics(PHYS_Walking);
+
+        OldViewport = ActiveViewport;
+        ActiveViewport = None;
+
+        if (OldViewport != None)
+            OldViewport.OnEndControlling();
 
         bControlViewport = 0;
 
         SetPlayerCommandInterfaceTeam(TeamSelectedBeforeControllingOfficerViewport);
 
-        if(Repo.GuiConfig.SwatGameRole == GAMEROLE_MP_Host)
+        if (Level.NetMode == NM_Client)
         {
-          GotoState('PlayerWalking');
+            ServerViewportDeactivate();
         }
     }
 
     simulated function PlayerTick(float DeltaTime)
     {
     	Super.PlayerTick(DeltaTime);
-        ActiveViewport.SetInput(aTurn, aLookUp);
 
+        if (ActiveViewport != None)
+            ActiveViewport.SetInput(aTurn, aLookUp);
 
-        if (!ActiveViewport.ShouldControlViewport())
+        if (ActiveViewport == None || !ActiveViewport.ShouldControlViewport())
         {
             GotoState('PlayerWalking');
         }
