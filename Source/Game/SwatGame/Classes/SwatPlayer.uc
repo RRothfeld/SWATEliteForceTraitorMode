@@ -588,6 +588,14 @@ simulated function ReceiveLoadOut(OfficerLoadOut inLoadOut)
 	} else {
 		Unused9 = 0;
 	}
+
+	if ( Level.NetMode != NM_Client )
+	{
+		if ( SwatPlayerReplicationInfo(PlayerReplicationInfo) != None )
+			SwatPlayerReplicationInfo(PlayerReplicationInfo).bIsTraitor = (Unused9 == 1);
+		else if ( Controller != None && SwatPlayerReplicationInfo(Controller.PlayerReplicationInfo) != None )
+			SwatPlayerReplicationInfo(Controller.PlayerReplicationInfo).bIsTraitor = (Unused9 == 1);
+	}
 }
 
 simulated function SetPlayerSkins( OfficerLoadOut inLoadOut )
@@ -1247,8 +1255,14 @@ function ServerRequestQualify( Actor DefaultFireFocusActor )
                 return;
         }
 
-        if ( theEquipment.IsA( 'Toolkit' ) && !theNetPlayer.CanBeUnarrestedNow() )
-            return;
+        if ( theEquipment.IsA( 'Toolkit' ) )
+        {
+            if ( !theNetPlayer.CanBeUnarrestedNow() )
+                return;
+
+            if ( !theNetPlayer.IsTheVIP() && !(theNetPlayer.IsTraitor() && IsTraitor()) )
+                return;
+        }
     }
 
     theSwatAI = SwatAI( DefaultFireFocusActor );
@@ -3532,11 +3546,32 @@ simulated function bool CanBeArrestedNow()
 // focus interface needs to take this into account.
 simulated function bool CanBeUnarrestedNow()
 {
+    local SwatGamePlayerController OwnerCtrl;
+
     Assert( Level.NetMode != NM_Client );
+
+    if ( class'Pawn'.static.checkDead(self) || !IsArrested() )
+        return false;
+
+    if ( IsTraitor() )
+    {
+        if ( NetPlayerCoop(self) != None && NetPlayerCoop(self).bBeingUncuffedNow )
+            return false;
+
+        if ( NetPlayer(self) != None )
+            OwnerCtrl = NetPlayer(self).GetTraitorOwnerController();
+        if ( OwnerCtrl == None )
+            return false;
+
+        if ( OwnerCtrl.Pawn != None && OwnerCtrl.Pawn != self )
+            return false;
+
+        return true;
+    }
 
     // We want this function to return false if another player is in the
     // process of unarresting him.
-    if ( Controller.GetStateName() == 'BeingUncuffed' )
+    if ( Controller != None && Controller.GetStateName() == 'BeingUncuffed' )
         return false;
 
     return true;

@@ -1967,6 +1967,8 @@ simulated function OnArrestedSwatPawn(Pawn Arrester)
 simulated function OnUnarrestedSwatPawn( Pawn Unarrester )
 {
     bArrested = false;
+    BeingArrested = false;
+    ArrestedBy = None;
 }
 
 //if the arrester is interrupted during the qualification process,

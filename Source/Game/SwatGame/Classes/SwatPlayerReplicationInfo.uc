@@ -39,6 +39,7 @@ var COOPStatus COOPPlayerStatus;
 
 // true if we're the leader of an element
 var bool IsLeader;
+var bool bIsTraitor;
 
 // set to true once the server has sent a stats auth request to the client
 var bool bStatsRequestSent;
@@ -49,7 +50,7 @@ var bool bStatsNewPlayer;
 replication
 {
     reliable if (bNetDirty && (Role == ROLE_Authority))
-        netScoreInfo, PlayerIsReady, bIsTheVIP, SwatPlayerID, RespawnTime, COOPPlayerStatus, bIsDead, IsLeader, MyRights;
+        netScoreInfo, PlayerIsReady, bIsTheVIP, SwatPlayerID, RespawnTime, COOPPlayerStatus, bIsDead, IsLeader, bIsTraitor, MyRights;
 }
 
 

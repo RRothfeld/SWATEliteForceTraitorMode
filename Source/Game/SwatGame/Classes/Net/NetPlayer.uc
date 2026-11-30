@@ -540,6 +540,17 @@ simulated function OnArrestInterrupted(Pawn Arrester)
 // IAmUsedByToolkit interface
 //
 
+simulated function SwatGamePlayerController GetTraitorOwnerController()
+{
+    if ( SwatGamePlayerController(Controller) != None )
+        return SwatGamePlayerController(Controller);
+
+    if ( NetPlayerCoop(self) != None && NetPlayerCoop(self).CuffedOwnerController != None )
+        return NetPlayerCoop(self).CuffedOwnerController;
+
+    return SwatGamePlayerController(LastUnPossessedController);
+}
+
 // Return true iff this can be operated by a toolkit now
 simulated function bool CanBeUsedByToolkitNow()
 {
@@ -547,8 +558,19 @@ simulated function bool CanBeUsedByToolkitNow()
     //mplog( "...IsArrested()="$IsArrested() );
     //mplog( "...IsTheVIP()="$IsTheVIP() );
 
+    if ( class'Pawn'.static.checkDead(self) || !IsArrested() )
+        return false;
+
+    if ( IsTraitor() )
+    {
+        if ( NetPlayerCoop(self) != None && NetPlayerCoop(self).bBeingUncuffedNow )
+            return false;
+
+        return true;
+    }
+
     //a Toolkit can be used to unarrest a NetPlayer iff (s)he is arrested
-    return IsArrested() && IsTheVIP();
+    return IsTheVIP();
 }
 
 
@@ -558,6 +580,19 @@ simulated function OnUsingByToolkitBegan( Pawn Unarrester )
 {
  	if (Level.GetEngine().EnableDevTools)
 	    mplog( self$"---NetPlayer::OnUsingByToolkitBegan(). Unarrester="$Unarrester );
+
+    if ( IsTraitor() )
+    {
+        if ( NetPlayerCoop(self) != None )
+            NetPlayerCoop(self).bBeingUncuffedNow = true;
+
+        if ( Level.NetMode != NM_Client )
+        {
+            SwatGameInfo(Level.Game).GameEvents.PawnUnarrestBegan.Triggered( Unarrester, self );
+            MoveIntoBeingCuffedPosition(Unarrester);
+        }
+        return;
+    }
 
     Controller.GotoState( 'BeingUncuffed' );
     PlayerController(Controller).ClientGotoState( 'BeingUncuffed', 'Begin' );
@@ -575,10 +610,38 @@ simulated function OnUsingByToolkitBegan( Pawn Unarrester )
 // "unarrested."
 simulated function OnUsedByToolkit( Pawn Unarrester )
 {
+    local SwatGamePlayerController OwnerCtrl;
+
  	if (Level.GetEngine().EnableDevTools)
 	    mplog( self$"---NetPlayer::OnUsedByToolkit(). Unarrester="$Unarrester );
 
     // We probably want to send a game event here.
+
+    if ( IsTraitor() )
+    {
+        if ( NetPlayerCoop(self) != None )
+            NetPlayerCoop(self).bBeingUncuffedNow = false;
+
+        OnUnarrestedSwatPawn( Unarrester );
+        SetForceCrouchState(false);
+        ShouldCrouch(false);
+        SetPhysics(PHYS_Walking);
+        ChangeAnimation();
+
+        if ( Level.NetMode != NM_Client )
+        {
+            StopMovingIntoBeingCuffedPosition();
+            SwatGameInfo(Level.Game).GameEvents.PawnUnarrested.Triggered( Unarrester, self );
+
+            OwnerCtrl = GetTraitorOwnerController();
+            if ( OwnerCtrl != None && !class'Pawn'.static.checkDead(self) )
+            {
+                OwnerCtrl.OnTraitorUncuffed( self );
+                DoDefaultEquip();
+            }
+        }
+        return;
+    }
 
     OnUnarrestedSwatPawn( Unarrester );
     SwatGamePlayerController(Controller).OnUnarrested();
@@ -601,6 +664,16 @@ simulated function OnUsingByToolkitInterrupted( Pawn Unarrester )
 {
  	if (Level.GetEngine().EnableDevTools)
 	    mplog( self$"---NetPlayer::OnUsingByToolkitInterrupted(). Unarrester="$Unarrester );
+
+    if ( IsTraitor() )
+    {
+        if ( NetPlayerCoop(self) != None )
+            NetPlayerCoop(self).bBeingUncuffedNow = false;
+
+        if ( Level.NetMode != NM_Client )
+            StopMovingIntoBeingCuffedPosition();
+        return;
+    }
 
     Controller.GotoState( 'PlayerWalking' );
     PlayerController(Controller).ClientGotoState( 'PlayerWalking', 'Begin' );

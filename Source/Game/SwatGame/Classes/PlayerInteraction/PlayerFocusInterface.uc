@@ -449,6 +449,15 @@ function bool ContextMatches(SwatPlayer Player, Actor Target, PlayerInterfaceCon
 				}
 				return false;
 				break;
+			case 'ToolkitOnArrestedTraitor':
+				if ( Player != None && Player.IsTraitor()
+					&& SwatPawn(Target) != None && SwatPawn(Target).IsTraitor()
+					&& !SwatPawn(Target).IsBeingArrestedNow() )
+				{
+					break;
+				}
+				return false;
+				break;
 			case 'ToolkitOnArrestedVIP':
 				return false; // PvP FIXME
 				break;

@@ -4,12 +4,17 @@ class NetPlayerCoop extends NetPlayer;
 
 var() HandheldEquipment NextReplicatedEquipmentGiven;
 var() HandheldEquipment LastEquipmentGiven;
+var SwatGamePlayerController CuffedOwnerController;
+var bool bBeingUncuffedNow;
 
 replication
 {
 	// Things the server should send to the client
     reliable if ( bNetOwner && bNetDirty && (Role == ROLE_Authority) )
 		NextReplicatedEquipmentGiven;
+
+    reliable if ( bNetDirty && (Role == ROLE_Authority) )
+		bBeingUncuffedNow;
 }
 
 

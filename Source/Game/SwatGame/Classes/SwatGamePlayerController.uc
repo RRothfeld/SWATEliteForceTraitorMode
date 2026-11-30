@@ -301,7 +301,7 @@ replication
         ClientAITriggerEffectEvent, ClientAIDroppedAllWeapons, ClientAIDroppedActiveWeapon, ClientAIDroppedAllEvidence,
         ClientInterruptAndGotoState, ClientInterruptState, ClientSetObjectiveVisibility, ClientReportableReportedToTOC,
         ClientAddPrecacheableMaterial, ClientAddPrecacheableMesh, ClientAddPrecacheableStaticMesh, ClientPrecacheAll,
-        ClientViewFromLocation, ClientForceObserverCam, ReplicatedObserverCamTarget, ReplicatedViewportTeammate;
+        ClientViewFromLocation, ClientForceObserverCam, ClientOnTraitorUncuffed, ReplicatedObserverCamTarget, ReplicatedViewportTeammate;
 
     // replicated functions sent to server by owning client
     reliable if( Role < ROLE_Authority )
@@ -602,6 +602,13 @@ function ClientRestart()
         mplog( self$"---SGPC::ClientRestart()." );
 
     Super.ClientRestart();
+
+    if ( SwatPlayer == None && Pawn != None )
+        SwatPlayer = SwatPlayer(Pawn);
+
+    bFrozen = false;
+    bBlockCloseCamera = false;
+    bBehindView = false;
 
     // Reset things on the HUD.
 	if( self == Level.GetLocalPlayerController() && HasHudPage() )
@@ -2442,6 +2449,8 @@ exec function AddRegionInjury(ESkeletalRegion Region)
 
 simulated function Possess(Pawn NewPawn)
 {
+    local SwatPlayerReplicationInfo SPRI;
+
     if (Level.GetEngine().EnableDevTools)
         mplog( self$"---SGPC::Possess() called. Pawn="$Pawn );
 
@@ -2451,10 +2460,17 @@ simulated function Possess(Pawn NewPawn)
     AssertWithDescription(SwatPlayer != None,
         "[tcohen] SwatPlayerController::Possess("$NewPawn$") NewPawn is not a SwatPlayer.");
 
+    if ( NetPlayerCoop(NewPawn) != None )
+        NetPlayerCoop(NewPawn).CuffedOwnerController = self;
+
+    SPRI = SwatPlayerReplicationInfo(PlayerReplicationInfo);
+    if ( SPRI != None )
+        SPRI.bIsTraitor = SwatPlayer.IsTraitor();
+
     // If we're on a server or in a standalone game, initialize the hands
     // here. Otherwise (on a network client), initialize them in
     // SwatPlayer::PostNetBeginPlay().
-    if ( self == Level.GetLocalPlayerController() )
+    if ( self == Level.GetLocalPlayerController() && SwatPlayer.GetHands() == None )
     {
         assert( Level.NetMode != NM_Client );
         SwatPlayer.InitializeHands();
@@ -4030,6 +4046,28 @@ private simulated function StartEndRoundSequence()
 
 ///////////////////
 
+private function bool IsControllerAliveTraitor(Controller Other)
+{
+    local SwatGamePlayerController SGPC;
+
+    SGPC = SwatGamePlayerController(Other);
+    return SGPC != None
+        && SGPC.SwatPlayer != None
+        && SGPC.SwatPlayer.IsTraitor()
+        && !SGPC.IsCuffed()
+        && !SGPC.SwatPlayer.IsArrested()
+        && SGPC.Pawn != None
+        && !class'Pawn'.static.CheckDead(SGPC.Pawn);
+}
+
+private function bool IsTraitorSpectator()
+{
+    local SwatPlayerReplicationInfo SPRI;
+
+    SPRI = SwatPlayerReplicationInfo(PlayerReplicationInfo);
+    return IsTraitorPawn() || (SPRI != None && SPRI.bIsTraitor);
+}
+
 private function PlayerController FindNextOtherPlayerOnTeam()
 {
     local Controller NewController;
@@ -4055,6 +4093,26 @@ private function PlayerController FindNextOtherPlayerOnTeam()
     if (CurrentController != None)
     {
         CurrentController = CurrentController.NextController;
+    }
+
+    // Traitor mod: cuffed/observing traitors should follow alive traitors first (if any)
+    if (IsTraitorSpectator())
+    {
+        for (NewController = CurrentController; NewController != None; NewController = NewController.NextController)
+        {
+            if (IsOtherControllerObservable(NewController) && IsControllerAliveTraitor(NewController))
+            {
+                return PlayerController(NewController);
+            }
+        }
+
+        for (NewController = Level.ControllerList; NewController != CurrentController; NewController = NewController.NextController)
+        {
+            if (IsOtherControllerObservable(NewController) && IsControllerAliveTraitor(NewController))
+            {
+                return PlayerController(NewController);
+            }
+        }
     }
 
     // Search till end of list for new target
@@ -4096,6 +4154,41 @@ private function bool IsOtherControllerObservable(Controller Other)
 simulated function bool IsCuffed()
 {
     return false;
+}
+
+simulated function ClientOnTraitorUncuffed()
+{
+    if ( ForceObserverTimer != None )
+        ForceObserverTimer.StopTimer();
+
+    bPlayerIsCuffed = false;
+}
+
+function OnTraitorUncuffed( NetPlayer FreedPawn )
+{
+    local SwatPlayerReplicationInfo SPRI;
+
+    if ( FreedPawn == None )
+        return;
+
+    if ( ForceObserverTimer != None )
+        ForceObserverTimer.StopTimer();
+
+    bPlayerIsCuffed = false;
+    ReplicatedObserverCamTarget = None;
+    ClientOnTraitorUncuffed();
+
+    Possess( FreedPawn );
+
+    SPRI = SwatPlayerReplicationInfo(PlayerReplicationInfo);
+    if ( SPRI != None )
+    {
+        SPRI.bIsDead = false;
+        if ( FreedPawn.Health < FreedPawn.Default.Health )
+            SPRI.COOPPlayerStatus = STATUS_Injured;
+        else
+            SPRI.COOPPlayerStatus = STATUS_Healthy;
+    }
 }
 
 simulated function OnArrested()
@@ -4225,7 +4318,7 @@ state BeingCuffed
 
         if ( !SwatPlayer.IsTheVIP() )
         {
-            if ( bPlayerIsCuffed )
+            if ( bPlayerIsCuffed && SwatPlayer != None && SwatPlayer.IsArrested() )
             {
                 // Since the pawn is not the VIP, he is effectively dead.
                 GetRidOfPawn();
@@ -4268,7 +4361,10 @@ state BeingCuffed
                     SwatPlayer.SetPhysics(PHYS_Walking);
                 }
 
-                if (Level.NetMode != NM_Client && NetPlayer(SwatPlayer) != None)
+                if ( NetPlayerCoop(SwatPlayer) != None )
+                    NetPlayerCoop(SwatPlayer).CuffedOwnerController = self;
+
+                if (Level.NetMode != NM_Client && NetPlayer(SwatPlayer) != None && !SwatPlayer.IsTraitor())
                 {
                     if (PlayerReplicationInfo != None)
                         PawnTeam = NetTeam(PlayerReplicationInfo.Team);
