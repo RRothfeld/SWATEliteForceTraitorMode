@@ -1513,7 +1513,8 @@ simulated function GiveCommandMP()
             PendingCommandTargetActor,
             TargetID,
             PendingCommandTargetLocation,
-            VoiceType );
+            VoiceType,
+            true );
     }
 }
 
@@ -1525,7 +1526,8 @@ simulated function ReceiveCommandMP(
         Actor TargetActor,          //the actor that the command refers to
         string TargetID,            //unique ID of the target
         Vector TargetLocation,      //the location that the command refers to.
-        eVoiceType VoiceType)       //the voice to use when playing this command
+        eVoiceType VoiceType,       //the voice to use when playing this command
+        bool bShowInChat)           //whether this command should be printed in the receiver's chat
 {
     local Actor SourceOfSound;
     local Name VoiceTag;
@@ -1576,9 +1578,12 @@ simulated function ReceiveCommandMP(
         SourceOfSound.TriggerEffectEvent(Commands[CommandIndex].EffectEvent,,,,,,,,VoiceTag);
 
     //display the command given as a chat message
-    PlayerController.ClientMessage(
-        "[c=FFC800][b]"$SourceActorName $ GaveCommandString $ Commands[CommandIndex].Text,
-        'CommandGiven');
+    if ( bShowInChat )
+    {
+        PlayerController.ClientMessage(
+            "[c=FFC800][b]"$SourceActorName $ GaveCommandString $ Commands[CommandIndex].Text,
+            'CommandGiven');
+    }
 
     //Display the Command Arrow
     if( Source != None && Command_MP(Commands[CommandIndex]).ArrowLifetime > 0.0 )

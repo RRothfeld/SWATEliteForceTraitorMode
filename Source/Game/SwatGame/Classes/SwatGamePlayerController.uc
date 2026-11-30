@@ -4070,7 +4070,7 @@ private function bool IsControllerAliveTraitor(Controller Other)
         && !class'Pawn'.static.CheckDead(SGPC.Pawn);
 }
 
-simulated private function bool IsTraitorSpectator()
+simulated function bool IsTraitorSpectator()
 {
     local SwatPlayerReplicationInfo SPRI;
 
@@ -5631,6 +5631,8 @@ function ServerGiveCommand(
     local SwatGamePlayerController PC;
     local Controller Controller;
     local String SourceActorName;
+    local bool bSourceIsTraitor;
+    local bool bShowInChat;
 
     if (Level.GetEngine().EnableDevTools)
     {
@@ -5644,6 +5646,8 @@ function ServerGiveCommand(
         Source = Pawn(FindByUniqueID( class'Pawn', SourceID ));
 
     SourceActorName = Source.Controller.GetHumanReadableName();
+    bSourceIsTraitor = (SwatPawn(Source) != None && SwatPawn(Source).IsTraitor())
+        || IsTraitorSpectator();
 
     //Walk the controller list, and call each client (except the local one) to ClientReceiveCommand()
     for (Controller = Level.ControllerList; Controller != None; Controller = Controller.NextController)
@@ -5671,8 +5675,11 @@ function ServerGiveCommand(
                 continue;
             }
 
+            // Traitor mod: traitors only see traitors' commands in chat, non-traitors only see non-traitors' commands
+            bShowInChat = (bSourceIsTraitor == PC.IsTraitorSpectator());
+
             if (Level.GetEngine().EnableDevTools)
-                mplog("... calling ClientReceiveCommand() on PC="$PC);
+                mplog("... calling ClientReceiveCommand() on PC="$PC$", bShowInChat="$bShowInChat);
 
             PC.ClientReceiveCommand(
                     CommandIndex,
@@ -5682,7 +5689,8 @@ function ServerGiveCommand(
                     TargetActor,
                     TargetID,
                     TargetLocation,
-                    VoiceType );
+                    VoiceType,
+                    bShowInChat );
         }
     }
 }
@@ -5695,7 +5703,8 @@ simulated function ClientReceiveCommand(
         Actor TargetActor,
         string TargetID,
         Vector TargetLocation,
-        eVoiceType VoiceType )
+        eVoiceType VoiceType,
+        bool bShowInChat )
 {
     GetCommandInterface().ReceiveCommandMP(
             CommandIndex,
@@ -5705,7 +5714,8 @@ simulated function ClientReceiveCommand(
             TargetActor,
             TargetID,
             TargetLocation,
-            VoiceType);
+            VoiceType,
+            bShowInChat);
 }
 
 //when a Officer dies, we want to check if any team has no officers.
