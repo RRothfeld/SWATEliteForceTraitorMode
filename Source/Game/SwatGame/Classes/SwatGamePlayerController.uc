@@ -2353,6 +2353,10 @@ function OnSniperTimerEnded()
 
 function OnSniperAlerted(SniperPawn AssociatedSniper)
 {
+    // Traitor mod: do not inform traitors of sniper alerts
+    if ( IsTraitorSpectator() )
+        return;
+
     // If there's an active SniperAlertTimer kill it
     if ( SniperAlertTimer != None )
         OnSniperTimerEnded();
@@ -4060,7 +4064,7 @@ private function bool IsControllerAliveTraitor(Controller Other)
         && !class'Pawn'.static.CheckDead(SGPC.Pawn);
 }
 
-private function bool IsTraitorSpectator()
+simulated private function bool IsTraitorSpectator()
 {
     local SwatPlayerReplicationInfo SPRI;
 

@@ -262,18 +262,59 @@ final private function name GetEffectName(HighGroundCondition inCondition)
 function OnConditionPlayed();
 function bool ShouldRejectCondition(HighGroundCondition inCondition);
 
+final private function bool IsControllerTraitor(Controller C)
+{
+    local SwatGamePlayerController SGPC;
+    local SwatPlayerReplicationInfo SPRI;
+
+    if ( C == None )
+        return false;
+
+    if ( SwatPawn(C.Pawn) != None && SwatPawn(C.Pawn).IsTraitor() )
+        return true;
+
+    SGPC = SwatGamePlayerController(C);
+    if ( SGPC != None && SGPC.SwatPlayer != None && SGPC.SwatPlayer.IsTraitor() )
+        return true;
+
+    SPRI = SwatPlayerReplicationInfo(C.PlayerReplicationInfo);
+    return SPRI != None && SPRI.bIsTraitor;
+}
+
 // Play the corresponding EffectEvent for this condition
 final function PlayConditionEffect( HighGroundCondition inCondition )
 {
+    local SwatPlayer SourcePlayer;
+    local Controller C;
+    local name EffectName;
+
     if ( ShouldRejectCondition(inCondition) )
         return;
 
     log( "Highground: Condition "$ConditionToString( inCondition )$", is playing it's effect event!" );
 
-    if ( Level.NetMode == NM_Standalone )
-        GetAnySwatPlayer().TriggerEffectEvent( GetEffectName(inCondition), ,,,,,,Self, RoomName );
-    else
-        GetAnySwatPlayer().BroadcastEffectEvent( GetEffectName(inCondition),,,,,,, Self, RoomName );
+    SourcePlayer = GetAnySwatPlayer();
+    EffectName = GetEffectName(inCondition);
+
+    if ( SourcePlayer != None )
+    {
+        if ( Level.NetMode == NM_Standalone )
+        {
+            if ( !IsControllerTraitor(Level.GetLocalPlayerController()) )
+                SourcePlayer.TriggerEffectEvent( EffectName, ,,,,,,Self, RoomName );
+        }
+        else
+        {
+            // Traitor mod: only send sniper/highground voice & caption reports to non-traitors
+            for ( C = Level.ControllerList; C != None; C = C.NextController )
+            {
+                if ( PlayerController(C) != None && !IsControllerTraitor(C) )
+                {
+                    PlayerController(C).ClientBroadcastEffectEvent( SourcePlayer, SourcePlayer.UniqueID(), string(EffectName), None, None, vect(0,0,0), rot(0,0,0), false, false, Self, string(RoomName) );
+                }
+            }
+        }
+    }
     bStillPlaying = true;
     SetTimer( inCondition.Delay, false );
 
@@ -307,9 +348,13 @@ simulated function OnEffectStarted(Actor inStartedEffect)
 
 simulated function OnEffectStopped(Actor inStoppedEffect, bool Completed)
 {
-    if (Completed)
+    local SwatPlayer SourcePlayer;
+
+    if ( Completed && !IsControllerTraitor(Level.GetLocalPlayerController()) )
     {
-        GetAnySwatPlayer().TriggerEffectEvent('RepliedAcknowledged', , , , , , , , 'TOC');
+        SourcePlayer = GetAnySwatPlayer();
+        if ( SourcePlayer != None )
+            SourcePlayer.TriggerEffectEvent('RepliedAcknowledged', , , , , , , , 'TOC');
     }
 }
 
