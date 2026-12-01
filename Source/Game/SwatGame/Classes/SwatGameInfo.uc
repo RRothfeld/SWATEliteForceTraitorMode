@@ -2228,14 +2228,28 @@ function BroadcastDeathMessage(Controller Killer, Controller Other, class<Damage
 		}
 	    else
 	    {
-			MsgType = 'TeamKill';
-
-			// dbeswick: stats
 			KillerPC = PlayerController(Killer);
-			if (KillerPC != None)
+			VictimPC = PlayerController(Other);
+
+			// Traitor mod: if a traitor kills an officer or vice versa, do not treat it as friendly fire
+			if (NetPlayer(Killer.Pawn).IsTraitor() != NetPlayer(Other.Pawn).IsTraitor())
 			{
-				VictimPC = PlayerController(Other);
-				KillerPC.Stats.TeamKilled(damageType.name, VictimPC);
+				if (KillerTeam == 0)
+					MsgType = 'BlueKill';
+				else
+					MsgType = 'RedKill';
+
+				// dbeswick: stats
+				if (KillerPC != None)
+					KillerPC.Stats.Killed(damageType.name, VictimPC);
+			}
+			else
+			{
+				MsgType = 'TeamKill';
+
+				// dbeswick: stats
+				if (KillerPC != None)
+					KillerPC.Stats.TeamKilled(damageType.name, VictimPC);
 			}
 			IP = KillerPC.GetPlayerNetworkAddress();
 		}

@@ -617,7 +617,7 @@ function OnPlayerDied( PlayerController player, Controller killer )
     // Increment killer's kill; dkaplan: only if it wasn't a suicide
     if (swatKiller != none && swatKiller != swatVictim )
     {
-        if (swatVictimTeam != swatKillerTeam)
+        if (swatVictimTeam != swatKillerTeam || (swatKiller.SwatPlayer != None && swatKiller.SwatPlayer.IsTraitor() != ThePlayer.IsTraitor()))
         {
             // Killed an enemy
             swatKillerInfo.netScoreInfo.IncrementEnemyKills();
