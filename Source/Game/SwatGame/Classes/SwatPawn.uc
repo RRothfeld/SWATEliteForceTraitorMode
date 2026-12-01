@@ -2067,7 +2067,8 @@ event int GetTeamNumber();
 function UnPossessed()
 {
     //cache off the name of this player
-    MenuName = PlayerReplicationInfo.PlayerName;
+    if ( PlayerReplicationInfo != None )
+        MenuName = PlayerReplicationInfo.PlayerName;
     Super.UnPossessed();
 }
 

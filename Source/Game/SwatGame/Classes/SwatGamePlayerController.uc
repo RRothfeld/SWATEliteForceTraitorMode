@@ -4177,6 +4177,7 @@ simulated function ClientOnTraitorUncuffed()
 function OnTraitorUncuffed( NetPlayer FreedPawn )
 {
     local SwatPlayerReplicationInfo SPRI;
+    local Controller OldController;
 
     if ( FreedPawn == None )
         return;
@@ -4187,6 +4188,14 @@ function OnTraitorUncuffed( NetPlayer FreedPawn )
     bPlayerIsCuffed = false;
     ReplicatedObserverCamTarget = None;
     ClientOnTraitorUncuffed();
+
+    if ( FreedPawn.Controller != None && FreedPawn.Controller != self )
+    {
+        OldController = FreedPawn.Controller;
+        OldController.UnPossess();
+        if ( !OldController.bIsPlayer )
+            OldController.Destroy();
+    }
 
     Possess( FreedPawn );
 
@@ -4234,6 +4243,9 @@ state BeingCuffed
 
     simulated function PostArrested()
     {
+        local Pawn CuffedPawn;
+        local Controller DummyController;
+
         if (Level.GetEngine().EnableDevTools)
             mplog( self$"---SGPC::PostArrested() in state 'BeingCuffed'." );
 
@@ -4245,8 +4257,23 @@ state BeingCuffed
         }
         else
         {
+            CuffedPawn = Pawn;
             Pawn.Unpossessed();
             Pawn = None;
+
+            // Keep a dummy non-player Controller attached on the server while the cuffed pawn
+            // stays in the level, so PawnCollisionHandler::IsCollisionRisk never dereferences
+            // a null Pawn.Controller when AI pawns walk near a cuffed traitor.
+            if ( Level.NetMode != NM_Client && CuffedPawn != None && !CuffedPawn.bDeleteMe )
+            {
+                DummyController = Spawn(class'Tyrion.AI_Controller',,, CuffedPawn.Location, CuffedPawn.Rotation);
+                if ( DummyController != None )
+                {
+                    DummyController.Possess(CuffedPawn);
+                    DummyController.Destination = CuffedPawn.Location;
+                }
+            }
+
             if( ForceObserverTimer != None )
             {
                 ForceObserverTimer.StartTimer(ForceObserverTime);
@@ -4369,6 +4396,8 @@ state BeingCuffed
                     SwatPlayer.Velocity = vect(0,0,0);
                     SwatPlayer.Acceleration = vect(0,0,0);
                     SwatPlayer.SetPhysics(PHYS_Walking);
+                    if ( SwatPlayer.Controller != None && !SwatPlayer.Controller.bIsPlayer )
+                        SwatPlayer.Controller.Destination = SwatPlayer.Location;
                 }
 
                 if ( NetPlayerCoop(SwatPlayer) != None )

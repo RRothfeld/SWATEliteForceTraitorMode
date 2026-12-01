@@ -167,8 +167,8 @@ simulated function bool IsTraitor()
 	return false;
 }
 
-// Prevent PawnCollisionHandler from treating cuffed or unpossessed player pawns as collision risks
-// (PawnCollisionHandler::GetPawnDestination dereferences Pawn.Controller without a null check)
+// Script-side helper matching SwatAI semantics (native PawnCollisionHandler calls
+// C++ APawn::CanMoveFreely(), so cuffed players also retain a dummy AI_Controller)
 event bool CanMoveFreely()
 {
 	return (Controller != None) && !IsArrested() && !IsIncapacitated();
@@ -856,6 +856,15 @@ simulated function DestroyEquipment()
 
 simulated event Destroyed()
 {
+    local Controller DummyController;
+
+    if ( Level.NetMode != NM_Client && Controller != None && !Controller.bIsPlayer && Controller.Pawn == self )
+    {
+        DummyController = Controller;
+        DummyController.UnPossess();
+        DummyController.Destroy();
+    }
+
     // Superclass method calls DestroyEquipment.
 	Super.Destroyed();
 
