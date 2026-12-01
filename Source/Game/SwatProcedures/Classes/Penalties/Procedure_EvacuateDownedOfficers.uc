@@ -21,6 +21,8 @@ function OnPawnIncapacitated(Pawn Pawn, Actor Incapacitator, bool WasAThreat)
 {
     if( !Pawn.IsA('SwatOfficer') ) 
         return;   //we only care about officers
+    if( Pawn.IsA('SwatPawn') && SwatPawn(Pawn).IsTraitor() )
+        return;
 
     AssertNotInArray( Pawn, UnevacuatedDownedOfficers, 'UnevacuatedDownedOfficers' );
     Add( Pawn, UnevacuatedDownedOfficers );
@@ -30,6 +32,8 @@ function OnPawnDied(Pawn Pawn, Actor Killer, bool WasAThreat)
 {
     if( !Pawn.IsA('SwatPlayer') ) 
         return;   //we only care about players
+    if( Pawn.IsA('SwatPawn') && SwatPawn(Pawn).IsTraitor() )
+        return;
 
     AssertNotInArray( Pawn, UnevacuatedDownedOfficers, 'UnevacuatedDownedOfficers' );
     Add( Pawn, UnevacuatedDownedOfficers );
@@ -40,6 +44,8 @@ function OnReportableReportedToTOC(IAmReportableCharacter ReportedCharacter, Paw
     if (!ReportedCharacter.IsA('SwatOfficer') &&
         !ReportedCharacter.IsA('SwatPlayer') ) 
         return;   //we only care about officers
+    if (ReportedCharacter.IsA('SwatPawn') && SwatPawn(ReportedCharacter).IsTraitor())
+        return;
 
     AssertWithDescription( IsInArray( SwatPawn(ReportedCharacter), UnevacuatedDownedOfficers ), 
         "[LEADERSHIP] "$class.name

@@ -16,6 +16,7 @@ function PostInitHook()
 function OnPawnDamaged(Pawn Pawn, Actor Damager)
 {
     if( !Pawn.IsA('SwatOfficer') && !Pawn.IsA('SwatPlayer') ) return;
+    if( Pawn.IsA('SwatPawn') && SwatPawn(Pawn).IsTraitor() ) return;
 
     // For coop, we want to allow this penalty, but only if the damager is from another player.
     // Self-damage should not affect this penalty.

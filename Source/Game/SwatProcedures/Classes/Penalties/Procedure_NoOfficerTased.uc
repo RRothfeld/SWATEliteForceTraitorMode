@@ -19,6 +19,7 @@ function PostInitHook()
 function OnPawnTased(Pawn Pawn, Actor Taser)
 {
     if (!Pawn.IsA('SwatOfficer') && !Pawn.IsA('SwatPlayer')) return;
+    if (Pawn.IsA('SwatPawn') && SwatPawn(Pawn).IsTraitor()) return;
 	if (!Taser.IsA('SwatPlayer')) return;
 
 	numInfractions++;

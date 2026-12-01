@@ -33,6 +33,8 @@ function OnPawnIncapacitated(Pawn Pawn, Actor Incapacitator, bool WasAThreat)
 
 function OnOfficerIncapacitated(Pawn Pawn, Actor Incapacitator)
 {
+    if (Pawn.IsA('SwatPawn') && SwatPawn(Pawn).IsTraitor()) return;
+
     if( !Incapacitator.IsA('SwatPlayer') )
     {
         if (GetGame().DebugLeadership)
