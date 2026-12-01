@@ -6663,6 +6663,9 @@ simulated function ClientReportableReportedToTOC( IAmReportableCharacter Reporta
 {
     local SwatPlayer Player;
 
+    if ( IsTraitorSpectator() )
+        return;
+
     if( pawn != None )
     {
         Player = SwatPlayer(Pawn);

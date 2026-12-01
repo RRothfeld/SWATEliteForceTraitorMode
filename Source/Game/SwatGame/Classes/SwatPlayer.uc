@@ -4015,7 +4015,7 @@ function BroadcastReportableReportedToTOC( IAmReportableCharacter ReportableChar
     for ( i = Level.ControllerList; i != None; i = i.NextController )
     {
         current = SwatGamePlayerController( i );
-        if ( current != None )
+        if ( current != None && !current.IsTraitorSpectator() )
         {
             log( self$"::BroadcastReportableReportedToTOC( "$ReportableCharacter$", "$inUniqueID$" ), current = "$current$", PlayerTag = "$PlayerTag$", PlayerName = "$PlayerName );
             current.ClientReportableReportedToTOC( ReportableCharacter, inUniqueID, PlayerTag, PlayerName );

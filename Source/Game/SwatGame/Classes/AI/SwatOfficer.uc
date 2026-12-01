@@ -992,7 +992,7 @@ function OnReportableReportedToTOC(IAmReportableCharacter ReportableCharacter, P
 	for ( i = Level.ControllerList; i != None; i = i.NextController )
 	{
 	    current = SwatGamePlayerController( i );
-	    if ( current != None )
+	    if ( current != None && !current.IsTraitorSpectator() )
 	    {
 	        ReportToTOC(EffectEventName, ReplyEventName, Actor(ReportableCharacter), SwatPlayer(current.pawn));
 	    }
