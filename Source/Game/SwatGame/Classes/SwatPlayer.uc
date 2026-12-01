@@ -167,6 +167,13 @@ simulated function bool IsTraitor()
 	return false;
 }
 
+// Prevent PawnCollisionHandler from treating cuffed or unpossessed player pawns as collision risks
+// (PawnCollisionHandler::GetPawnDestination dereferences Pawn.Controller without a null check)
+event bool CanMoveFreely()
+{
+	return (Controller != None) && !IsArrested() && !IsIncapacitated();
+}
+
 ///////////////////////////////////////////////////////////////////////////////
 //
 //

@@ -50,6 +50,7 @@ function initAction(AI_Resource r, AI_Goal goal)
 
 	// disable upper body animation
     ISwatAI(m_Pawn).SetUpperBodyAnimBehavior(kUBAB_FullBody, kUBABCI_ComplianceAction);
+	m_Pawn.DisableCollisionAvoidance();
 
 	// see if we've already done this behavior before
 	if (! ComplianceGoal(achievingGoal).HasCompliedAlready())
@@ -69,6 +70,7 @@ function cleanup()
 {
 	super.cleanup();
 
+	m_Pawn.EnableCollisionAvoidance();
     ISwatAI(m_Pawn).UnsetUpperBodyAnimBehavior(kUBABCI_ComplianceAction);
 
 	ISwatAI(m_Pawn).AnimStopSpecial();
