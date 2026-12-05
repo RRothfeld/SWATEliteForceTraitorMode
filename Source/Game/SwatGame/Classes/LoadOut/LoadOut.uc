@@ -72,9 +72,18 @@ simulated protected function bool IsTraitorCustomSkin()
 simulated protected function bool IsServerDisabledEquipment( class<Actor> CheckClass )
 {
     local ServerSettings Settings;
+    local SwatGameReplicationInfo SGRI;
 
     if( CheckClass == None || Level.NetMode == NM_Standalone )
         return false;
+
+    if( Role != ROLE_Authority )
+    {
+        SGRI = SwatGameReplicationInfo(Level.GRI);
+        if( SGRI != None && SGRI.HasSyncedDisabledEquipment() )
+            return SGRI.IsEquipmentDisabled( CheckClass, IsTraitorCustomSkin() );
+        return false;
+    }
 
     Settings = ServerSettings(Level.CurrentServerSettings);
     return Settings != None && Settings.IsEquipmentDisabled( CheckClass, IsTraitorCustomSkin() );

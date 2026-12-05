@@ -49,6 +49,19 @@ var private array<SwatDoor> SwatLockedDoors;
 const MAX_TRAITOR_WEDGES = 64;
 var private DeployedWedgeBase TraitorWedgedWedges[MAX_TRAITOR_WEDGES];
 
+// Synchronize server disabled equipment lists via GRI so clients never rely on local SwatGuiState.ini.
+const MAX_DISABLED_EQUIP_CHUNKS = 20;
+const DISABLED_EQUIP_CHUNK_SIZE = 200;
+var private string SyncedDisabledEquipmentChunks[MAX_DISABLED_EQUIP_CHUNKS];
+var private string SyncedDisabledTraitorEquipmentChunks[MAX_DISABLED_EQUIP_CHUNKS];
+var private byte DisabledEquipmentSyncVersion;
+
+var private array<class> CachedSyncedDisabledEquipment;
+var private array<class> CachedSyncedDisabledTraitorEquipment;
+var private string CachedSyncedDisabledEquipmentStr;
+var private string CachedSyncedDisabledTraitorEquipmentStr;
+var private bool bSyncedDisabledCacheBuilt;
+
 ///////////////////////////////////////////////////////////////////////////////
 //Objectives
 const MAX_OBJECTIVES = 30;
@@ -75,7 +88,8 @@ replication
         TotalNumberOfBombs, DiffusedBombs,
         ObjectiveHidden, ObjectiveNames, ObjectiveStatus, ProcedureCalculations, ProcedureValue,
         RoundTime, SpecialTime, TimedObjectiveIndex, bWaitingForPlayers,
-		RefMgr, PlayerWithItem, TraitorWedgedWedges;
+		RefMgr, PlayerWithItem, TraitorWedgedWedges,
+		SyncedDisabledEquipmentChunks, SyncedDisabledTraitorEquipmentChunks, DisabledEquipmentSyncVersion;
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -541,6 +555,164 @@ function bool IsDoorLockedBySwat(SwatDoor Door)
 	{
 		if (SwatLockedDoors[i] == Door)
 			return true;
+	}
+
+	return false;
+}
+
+private function SplitStringToChunks(string Source, out array<string> OutChunks)
+{
+	local array<string> Tokens;
+	local string CurrentChunk;
+	local string Token;
+	local int i;
+
+	OutChunks.Length = 0;
+	if (Source == "")
+		return;
+
+	Split(Source, ",", Tokens);
+	for (i = 0; i < Tokens.Length; ++i)
+	{
+		if (Tokens[i] == "")
+			continue;
+
+		Token = Tokens[i] $ ",";
+		if (CurrentChunk != "" && Len(CurrentChunk) + Len(Token) > DISABLED_EQUIP_CHUNK_SIZE)
+		{
+			if (OutChunks.Length < MAX_DISABLED_EQUIP_CHUNKS)
+				OutChunks[OutChunks.Length] = CurrentChunk;
+			CurrentChunk = "";
+		}
+
+		CurrentChunk = CurrentChunk $ Token;
+	}
+
+	if (CurrentChunk != "" && OutChunks.Length < MAX_DISABLED_EQUIP_CHUNKS)
+		OutChunks[OutChunks.Length] = CurrentChunk;
+}
+
+function SetSyncedDisabledEquipment(string NewDisabledEquipment, string NewDisabledTraitorEquipment)
+{
+	local array<string> Chunks;
+	local int i;
+
+	SplitStringToChunks(NewDisabledEquipment, Chunks);
+	for (i = 0; i < MAX_DISABLED_EQUIP_CHUNKS; ++i)
+	{
+		if (i < Chunks.Length)
+			SyncedDisabledEquipmentChunks[i] = Chunks[i];
+		else
+			SyncedDisabledEquipmentChunks[i] = "";
+	}
+
+	SplitStringToChunks(NewDisabledTraitorEquipment, Chunks);
+	for (i = 0; i < MAX_DISABLED_EQUIP_CHUNKS; ++i)
+	{
+		if (i < Chunks.Length)
+			SyncedDisabledTraitorEquipmentChunks[i] = Chunks[i];
+		else
+			SyncedDisabledTraitorEquipmentChunks[i] = "";
+	}
+
+	bSyncedDisabledCacheBuilt = false;
+
+	if (DisabledEquipmentSyncVersion == 255)
+		DisabledEquipmentSyncVersion = 1;
+	else
+		DisabledEquipmentSyncVersion++;
+}
+
+simulated function bool HasSyncedDisabledEquipment()
+{
+	return DisabledEquipmentSyncVersion != 0;
+}
+
+simulated function string GetSyncedDisabledEquipment()
+{
+	local int i;
+	local string Result;
+
+	for (i = 0; i < MAX_DISABLED_EQUIP_CHUNKS; ++i)
+	{
+		if (SyncedDisabledEquipmentChunks[i] != "")
+			Result = Result $ SyncedDisabledEquipmentChunks[i];
+	}
+
+	return Result;
+}
+
+simulated function string GetSyncedDisabledTraitorEquipment()
+{
+	local int i;
+	local string Result;
+
+	for (i = 0; i < MAX_DISABLED_EQUIP_CHUNKS; ++i)
+	{
+		if (SyncedDisabledTraitorEquipmentChunks[i] != "")
+			Result = Result $ SyncedDisabledTraitorEquipmentChunks[i];
+	}
+
+	return Result;
+}
+
+simulated private function ParseDisabledEquipmentList(string ClassListString, out array<class> TargetList)
+{
+	local array<string> SplitString;
+	local class LoadedClass;
+	local int i;
+
+	TargetList.Length = 0;
+	Split(ClassListString, ",", SplitString);
+	for (i = 0; i < SplitString.Length; ++i)
+	{
+		if (SplitString[i] != "")
+		{
+			LoadedClass = class<Equipment>(DynamicLoadObject(SplitString[i], class'Class'));
+			if (LoadedClass != None)
+				TargetList[TargetList.Length] = LoadedClass;
+		}
+	}
+}
+
+simulated function bool IsEquipmentDisabled(class EquipmentClass, optional bool bIsTraitor)
+{
+	local int i;
+	local string OfficerList;
+	local string TraitorList;
+
+	if (EquipmentClass == None)
+		return false;
+
+	OfficerList = GetSyncedDisabledEquipment();
+	TraitorList = GetSyncedDisabledTraitorEquipment();
+
+	if (!bSyncedDisabledCacheBuilt ||
+		CachedSyncedDisabledEquipmentStr != OfficerList ||
+		CachedSyncedDisabledTraitorEquipmentStr != TraitorList)
+	{
+		ParseDisabledEquipmentList(OfficerList, CachedSyncedDisabledEquipment);
+		ParseDisabledEquipmentList(TraitorList, CachedSyncedDisabledTraitorEquipment);
+		CachedSyncedDisabledEquipmentStr = OfficerList;
+		CachedSyncedDisabledTraitorEquipmentStr = TraitorList;
+		bSyncedDisabledCacheBuilt = true;
+	}
+
+	if (bIsTraitor)
+	{
+		for (i = 0; i < CachedSyncedDisabledTraitorEquipment.Length; ++i)
+		{
+			if (CachedSyncedDisabledTraitorEquipment[i] == EquipmentClass)
+				return true;
+		}
+	}
+	else
+	{
+		for (i = 0; i < CachedSyncedDisabledEquipment.Length; ++i)
+		{
+			if (CachedSyncedDisabledEquipment[i] == EquipmentClass)
+				return true;
+		}
 	}
 
 	return false;

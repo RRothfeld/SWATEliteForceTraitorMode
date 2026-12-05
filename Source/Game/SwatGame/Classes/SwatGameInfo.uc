@@ -610,6 +610,7 @@ function InitGameReplicationInfo()
     // listings. It should be set by the designers.
     mplog( "---SwatGameInfo::InitGameReplicationInfo(). Level.Title="$Level.Title );
 	SetupNameDisplay();
+	SetupDisabledEquipment();
 }
 
 function SetupNameDisplay()
@@ -624,6 +625,19 @@ function SetupNameDisplay()
         SGRI.ShowTeammateNames = 1;
 
 	mplog( "...ShowTeammateNames="$SGRI.ShowTeammateNames );
+}
+
+function SetupDisabledEquipment()
+{
+	local SwatGameReplicationInfo SGRI;
+	local ServerSettings Settings;
+
+	SGRI = SwatGameReplicationInfo(GameReplicationInfo);
+	Settings = ServerSettings(Level.CurrentServerSettings);
+	if (SGRI != None && Settings != None)
+	{
+		SGRI.SetSyncedDisabledEquipment(Settings.DisabledEquipment, Settings.DisabledTraitorEquipment);
+	}
 }
 
 function InitializeGameMode()
@@ -3097,6 +3111,7 @@ function PreQuickRoundRestart()
     }
 
 	SetupNameDisplay();
+	SetupDisabledEquipment();
 
    // Clean up garbage when quick restarting.
     //

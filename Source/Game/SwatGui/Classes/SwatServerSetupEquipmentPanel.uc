@@ -14,7 +14,6 @@ var(SWATGui) protected EditInline Config GUILabel MyDisabledLabel;
 var private array<class> DisabledOfficerEquipment;
 var private array<class> DisabledTraitorEquipment;
 var private bool bEditingTraitors;
-var private bool bEquipmentChanged;
 
 function SetSubComponentsEnabled(bool bSetEnabled)
 {
@@ -239,7 +238,6 @@ function AddSelectedEquipment(GUIComponent Sender)
 	MyAvailableEquipment.List.Remove(MyAvailableEquipment.List.GetIndex());
 	MyDisabledEquipment.List.Add(Name, , Extra);
 	SetActiveListDisabled(class<Equipment>(DynamicLoadObject(Extra, class'Class')), true);
-	bEquipmentChanged = true;
 }
 
 function RemoveSelectedEquipment(GUIComponent Sender)
@@ -258,18 +256,11 @@ function RemoveSelectedEquipment(GUIComponent Sender)
 	MyDisabledEquipment.List.Remove(MyDisabledEquipment.List.GetIndex());
 	MyAvailableEquipment.List.Add(Name, , Extra);
 	SetActiveListDisabled(class<Equipment>(DynamicLoadObject(Extra, class'Class')), false);
-	bEquipmentChanged = true;
 }
 
 function SaveServerSettings()
 {
-	local ServerSettings Settings;
-
-	Settings = ServerSettings(PlayerOwner().Level.PendingServerSettings);
-	if(bEquipmentChanged && Settings != None)
-	{
-		SwatPlayerController(PlayerOwner()).ServerSetDirty(Settings);
-	}
+	// the stuff done here was moved to SwatServerSetupAdminPanel.uc
 }
 
 // Creates a comma-delimited list of disabled officer equipment classes
@@ -290,26 +281,50 @@ function LoadServerSettings(bool bReadOnly)
 {
 	local int i;
 	local ServerSettings Settings;
+	local SwatGameReplicationInfo SGRI;
 	local string LessLethalLoadoutName;
+	local string OfficerList;
+	local string TraitorList;
 
 	//
 	if( bReadOnly )
 	{
 		Settings = ServerSettings(PlayerOwner().Level.CurrentServerSettings);
 		LessLethalLoadoutName = "";
+
+		SGRI = SwatGameReplicationInfo(PlayerOwner().GameReplicationInfo);
+		if(SGRI != None && SGRI.HasSyncedDisabledEquipment())
+		{
+			OfficerList = SGRI.GetSyncedDisabledEquipment();
+			TraitorList = SGRI.GetSyncedDisabledTraitorEquipment();
+		}
+		else if(PlayerOwner().Level.NetMode == NM_Client)
+		{
+			OfficerList = "";
+			TraitorList = "";
+		}
+		else if(Settings != None)
+		{
+			OfficerList = Settings.DisabledEquipment;
+			TraitorList = Settings.DisabledTraitorEquipment;
+		}
 	}
 	else
 	{	// This might cause issues if the menu gets loaded by someone who doesn't have the loadout in question...just leaving this alone for now
 		Settings = ServerSettings(PlayerOwner().Level.PendingServerSettings);
 		LessLethalLoadoutName = class'SwatGame.SwatAdmin'.default.LessLethalLoadoutName;
+		if(Settings != None)
+		{
+			OfficerList = Settings.DisabledEquipment;
+			TraitorList = Settings.DisabledTraitorEquipment;
+		}
 	}
 
 	// Figure out what classes are disabled for Officers and Traitors
-	ParseDisabledList(Settings.DisabledEquipment, DisabledOfficerEquipment);
-	ParseDisabledList(Settings.DisabledTraitorEquipment, DisabledTraitorEquipment);
+	ParseDisabledList(OfficerList, DisabledOfficerEquipment);
+	ParseDisabledList(TraitorList, DisabledTraitorEquipment);
 
 	bEditingTraitors = false;
-	bEquipmentChanged = false;
 	RefreshEquipmentLists();
 
 	MyLessLethalBox.List.Clear();

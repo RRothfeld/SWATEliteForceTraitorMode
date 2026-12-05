@@ -479,8 +479,6 @@ function bool OnMessageRecieved( String Msg, Name Type )
         case 'PlayerConnect':
         case 'PlayerDisconnect':
         case 'SettingsUpdated':
-            if( Type == 'SettingsUpdated' && MPLoadoutPanel != None )
-                MPLoadoutPanel.RefreshFromServerSettings();
         case 'ReferendumStarted':
 		case 'ReferendumBlocked':
 		    case 'ReferendumAlreadyActive':

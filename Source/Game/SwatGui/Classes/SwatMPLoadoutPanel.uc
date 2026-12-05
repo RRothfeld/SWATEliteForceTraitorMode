@@ -48,6 +48,22 @@ private function ParseDisabledEquipmentList(string ClassListString, out array<cl
 function EvaluateServerDisabledEquipment()
 {
 	local ServerSettings Settings;
+	local SwatGameReplicationInfo SGRI;
+
+	SGRI = SwatGameReplicationInfo(PlayerOwner().GameReplicationInfo);
+	if(SGRI != None && SGRI.HasSyncedDisabledEquipment())
+	{
+		ParseDisabledEquipmentList(SGRI.GetSyncedDisabledEquipment(), ServerDisabledEquipment);
+		ParseDisabledEquipmentList(SGRI.GetSyncedDisabledTraitorEquipment(), ServerDisabledTraitorEquipment);
+		return;
+	}
+
+	if(PlayerOwner().Level.NetMode == NM_Client)
+	{
+		ServerDisabledEquipment.Length = 0;
+		ServerDisabledTraitorEquipment.Length = 0;
+		return;
+	}
 
 	Settings = ServerSettings(PlayerOwner().Level.CurrentServerSettings);
 	if(Settings == None)
@@ -227,24 +243,6 @@ function LoadMultiPlayerLoadout()
     //create the loadout & send to the server, then destroy it
     SpawnLoadouts();
     DestroyLoadouts();
-}
-
-function RefreshFromServerSettings()
-{
-	if(MyCurrentLoadOut != None)
-	{
-		EvaluateServerDisabledEquipment();
-		if(SanitizeLoadOutForCurrentRole())
-		{
-			SaveCurrentLoadout();
-			SwatGUIController(Controller).SetMPLoadOut(MyCurrentLoadOut);
-		}
-		RefreshRoleEquipmentDisplay();
-	}
-	else
-	{
-		LoadMultiPlayerLoadout();
-	}
 }
 
 protected function SpawnLoadouts()
