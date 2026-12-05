@@ -194,41 +194,7 @@ var private config float			MoveAndClearPauseThreshold;
 var DoorBufferVolume                DoorBufferVolume;
 var StaticMesh                      DoorBufferVolumeCollisionMesh;
 
-//var string DeployedWedgeClassName;
-var private bool bLockedBySwat;
-var private bool bUnused1;
-var private bool bUnused2;
-var private bool bUnused3;
-var private bool bUnused4;
-var private bool bUnused5;
-var private bool bUnused6;
-var private bool bUnused7;
-var private bool bUnused8;
-var private bool bUnused9;
-var private bool bUnused10;
-var private bool bUnused11;
-var private bool bUnused12;
-var private bool bUnused13;
-var private bool bUnused14;
-var private bool bUnused15;
-var private bool bUnused16;
-var private bool bUnused17;
-var private bool bUnused18;
-var private bool bUnused19;
-var private bool bUnused20;
-var private bool bUnused21;
-var private bool bUnused22;
-var private bool bUnused23;
-var private bool bUnused24;
-var private bool bUnused25;
-var private bool bUnused26;
-var private bool bUnused27;
-var private bool bUnused28;
-var private bool bUnused29;
-var private bool bUnused30;
-var private bool bUnused31;
-var private bool bUnused32;
-var Actor UnusedActor;
+var string DeployedWedgeClassName;
 var class<Actor> DeployedWedgeClass;
 
 var string DeployedC2ChargeClassName;
@@ -369,7 +335,7 @@ simulated function PreBeginPlay()
 
     //load the DeployedWedgeClass and DeployedC2ChargeClass because they are
     // created by designers
-    DeployedWedgeClass    = class<Actor>(DynamicLoadObject("SwatDesignerClasses.DeployedWedge",class'Class'));
+    DeployedWedgeClass    = class<Actor>(DynamicLoadObject(DeployedWedgeClassName,class'Class'));
     DeployedC2ChargeClass = class<Actor>(DynamicLoadObject(DeployedC2ChargeClassName,class'Class'));
 
     // Spawn the deployed wedge and c2 objects for this door
@@ -743,6 +709,7 @@ simulated function OnUnlocked()
         return;
 
 	bIsLocked = false;
+	SetLockedBySwat(false);
 
     TriggerEffectEvent('Unlocked');
 
@@ -824,7 +791,7 @@ simulated function OnDoorLockedByOperator() {
 	}
 
 	bIsLocked = true;
-	bLockedBySwat = true;
+	SetLockedBySwat(true);
 	TriggerEffectEvent('Unlocked');
 
 	UpdateOfficerDoorKnowledge(true);
@@ -2506,9 +2473,32 @@ simulated function Lock()
         bIsLocked = true;
 }
 
+private simulated function SwatGameReplicationInfo GetSGRI()
+{
+	if (Level.Game != None)
+		return SwatGameReplicationInfo(Level.Game.GameReplicationInfo);
+
+	return None;
+}
+
+private simulated function SetLockedBySwat(bool bLocked)
+{
+	local SwatGameReplicationInfo SGRI;
+
+	SGRI = GetSGRI();
+	if (SGRI != None)
+		SGRI.SetDoorLockedBySwat(self, bLocked);
+}
+
 simulated function bool CanBeOpenedBySuspectsAndCivilians()
 {
-	return !bLockedBySwat;
+	local SwatGameReplicationInfo SGRI;
+
+	SGRI = GetSGRI();
+	if (SGRI != None)
+		return !SGRI.IsDoorLockedBySwat(self);
+
+	return true;
 }
 
 simulated function float GetMoveAndClearPauseThreshold()
@@ -2530,7 +2520,7 @@ function SpawnDeployedWedge()
     DeployedWedge = DeployedWedgeBase(Spawn(DeployedWedgeClass));
 
     assertWithDescription(DeployedWedge != None,
-        "[tcohen] SwatDoor couldn't Spawn a DeployedWedge.  DeployedWedgeClassName=SwatDesignerClasses.DeployedWedge"
+        "[tcohen] SwatDoor couldn't Spawn a DeployedWedge.  DeployedWedgeClassName="$DeployedWedgeClassName
         $", which resolves to DeployedWedgeClass="$DeployedWedgeClass
         $".");
 

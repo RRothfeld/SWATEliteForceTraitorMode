@@ -42,6 +42,9 @@ var bool bWaitingForPlayers;
 
 var protected PlayerReplicationInfo PlayerWithItem;
 
+// Track doors locked by SWAT outside SwatDoor to avoid shifting native SwatDoor fields.
+var private array<SwatDoor> SwatLockedDoors;
+
 ///////////////////////////////////////////////////////////////////////////////
 //Objectives
 const MAX_OBJECTIVES = 30;
@@ -429,6 +432,55 @@ simulated function PostNetReceive()
 	{
 		SetPlayerWithItem(PlayerWithItem);
 	}
+}
+
+function Reset()
+{
+	Super.Reset();
+	SwatLockedDoors.Remove(0, SwatLockedDoors.Length);
+}
+
+simulated event Destroyed()
+{
+	SwatLockedDoors.Remove(0, SwatLockedDoors.Length);
+	Super.Destroyed();
+}
+
+function SetDoorLockedBySwat(SwatDoor Door, bool bLocked)
+{
+	local int i;
+
+	if (Door == None)
+		return;
+
+	for (i = 0; i < SwatLockedDoors.Length; ++i)
+	{
+		if (SwatLockedDoors[i] == Door)
+		{
+			if (!bLocked)
+				SwatLockedDoors.Remove(i, 1);
+			return;
+		}
+	}
+
+	if (bLocked)
+		SwatLockedDoors[SwatLockedDoors.Length] = Door;
+}
+
+function bool IsDoorLockedBySwat(SwatDoor Door)
+{
+	local int i;
+
+	if (Door == None)
+		return false;
+
+	for (i = 0; i < SwatLockedDoors.Length; ++i)
+	{
+		if (SwatLockedDoors[i] == Door)
+			return true;
+	}
+
+	return false;
 }
 
 ///////////////////////////////////////////////////////////////////////////////
