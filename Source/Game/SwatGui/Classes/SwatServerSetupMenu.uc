@@ -309,6 +309,9 @@ function SaveServerSettings()
     //
     // Set all server settings
     //
+    SwatPlayerController(PlayerOwner()).ServerSetTraitorDisabledEquipment( Settings,
+                                EquipmentPanel.GetDisabledTraitorEquipmentClasses(),
+                                false );
     SwatPlayerController(PlayerOwner()).ServerSetSettings( Settings,
                                 EMPMode.MPM_COOP,
                                 QuickSetupPanel.SelectedIndex,
@@ -325,7 +328,6 @@ function SaveServerSettings()
                                 QuickSetupPanel.MyQuickResetBox.bChecked,
                                 AdvancedSetupPanel.MyFriendlyFireSlider.GetValue(),
                                 EquipmentPanel.GetDisabledEquipmentClasses(),
-                                EquipmentPanel.GetDisabledTraitorEquipmentClasses(),
 								-1^0,
 								AdvancedSetupPanel.MyAdditionalRespawnTimeBox.Value,
 								!AdvancedSetupPanel.MyEnableLeadersCheck.bChecked,

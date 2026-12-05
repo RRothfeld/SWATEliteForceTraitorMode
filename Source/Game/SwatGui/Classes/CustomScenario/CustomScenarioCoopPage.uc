@@ -157,6 +157,10 @@ function PlayScenario( string ScenarioName, string PackName )
 
 	// Set the rest of the server settings to the current settings except set the game type to coop, the map index to 0, and the pre game time
 	CurrentSettings = ServerSettings(PlayerOwner().Level.CurrentServerSettings);
+	SwatPlayerController(PlayerOwner()).ServerSetTraitorDisabledEquipment(
+		PendingSettings,
+		CurrentSettings.DisabledTraitorEquipment,
+		false );
 	SwatPlayerController(PlayerOwner()).ServerSetSettings(
 		PendingSettings,
         MPM_COOP,
@@ -174,7 +178,6 @@ function PlayScenario( string ScenarioName, string PackName )
         CurrentSettings.bQuickRoundReset,
         CurrentSettings.FriendlyFireAmount,
         CurrentSettings.DisabledEquipment,
-        CurrentSettings.DisabledTraitorEquipment,
 				CurrentSettings.CampaignCOOP,
 		CurrentSettings.AdditionalRespawnTime,
 		CurrentSettings.bNoLeaders,

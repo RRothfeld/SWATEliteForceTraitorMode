@@ -164,6 +164,23 @@ function SetQMMSettings(CustomScenario NewScenario, CustomScenarioPack Pack, boo
 	SaveConfig();
 }
 
+function SetTraitorDisabledEquipment(PlayerController PC, string newDisabledTraitorEquipment, optional bool bSaveConfig)
+{
+	if(Level.Game.IsA('SwatGameInfo') && PC != None &&
+		!SwatGameInfo(Level.Game).Admin.ActionAllowed(PC, AdminPermissions.Permission_ChangeSettings))
+	{
+		return;
+	}
+
+	DisabledTraitorEquipment = newDisabledTraitorEquipment;
+	CacheBuilt = false;
+
+	if(bSaveConfig)
+	{
+		SaveConfig();
+	}
+}
+
 function SetServerSettingsNoConfigSave(PlayerController PC,
                             EMPMode newGameType,
                             int newMapIndex,
@@ -180,7 +197,6 @@ function SetServerSettingsNoConfigSave(PlayerController PC,
                             bool newbQuickRoundReset,
                             float newFriendlyFireAmount,
                             string newDisabledEquipment,
-                            string newDisabledTraitorEquipment,
 							float newCampaignCOOP,
 							int newAdditionalRespawnTime,
 							bool newbNoLeaders,
@@ -202,7 +218,6 @@ function SetServerSettingsNoConfigSave(PlayerController PC,
     bQuickRoundReset = newbQuickRoundReset;
     FriendlyFireAmount = newFriendlyFireAmount;
     DisabledEquipment = newDisabledEquipment;
-    DisabledTraitorEquipment = newDisabledTraitorEquipment;
     CacheBuilt = false;
 	CampaignCOOP = newCampaignCOOP;
 	AdditionalRespawnTime = newAdditionalRespawnTime;
@@ -229,14 +244,13 @@ function SetServerSettings( PlayerController PC,
                             bool newbQuickRoundReset,
                             float newFriendlyFireAmount,
                             string newDisabledEquipment,
-                            string newDisabledTraitorEquipment,
 							float newCampaignCOOP,
 							int newAdditionalRespawnTime,
 							bool newbNoLeaders,
 							bool newbNoKillMessages,
 							bool newbEnableSnipers)
 {
-log( self$"::SetServerSettings( "$PC$", newGameType="$GetEnum(EMPMode,newGameType)$", newMapIndex="$newMapIndex$", newNumRounds="$newNumRounds$", newMaxPlayers="$newMaxPlayers$", newUseRoundStartTimer="$newbUseRoundStartTimer$", newPostGameTimeLimit="$newPostGameTimeLimit$", newUseRoundEndTimer="$newbUseRoundEndTimer$", newMPMissionReadyTime="$newMPMissionReadyTime$", newbShowTeammateNames="$newbShowTeammateNames$", newUnused="$newUnused$", newbAllowReferendums="$newbAllowReferendums$", newbNoRespawn="$newbNoRespawn$", newbQuickRoundReset="$newbQuickRoundReset$", newFriendlyFireAmount="$newFriendlyFireAmount$", newDisabledEquipment="$newDisabledEquipment$", newDisabledTraitorEquipment="$newDisabledTraitorEquipment$" )" );
+log( self$"::SetServerSettings( "$PC$", newGameType="$GetEnum(EMPMode,newGameType)$", newMapIndex="$newMapIndex$", newNumRounds="$newNumRounds$", newMaxPlayers="$newMaxPlayers$", newUseRoundStartTimer="$newbUseRoundStartTimer$", newPostGameTimeLimit="$newPostGameTimeLimit$", newUseRoundEndTimer="$newbUseRoundEndTimer$", newMPMissionReadyTime="$newMPMissionReadyTime$", newbShowTeammateNames="$newbShowTeammateNames$", newUnused="$newUnused$", newbAllowReferendums="$newbAllowReferendums$", newbNoRespawn="$newbNoRespawn$", newbQuickRoundReset="$newbQuickRoundReset$", newFriendlyFireAmount="$newFriendlyFireAmount$", newDisabledEquipment="$newDisabledEquipment$", DisabledTraitorEquipment="$DisabledTraitorEquipment$" )" );
 
 	if(Level.Game.IsA('SwatGameInfo') && PC != None &&
 		!SwatGameInfo(Level.Game).Admin.ActionAllowed(PC, AdminPermissions.Permission_ChangeSettings))
@@ -246,7 +260,7 @@ log( self$"::SetServerSettings( "$PC$", newGameType="$GetEnum(EMPMode,newGameTyp
 
 	SetServerSettingsNoConfigSave(PC, newGameType, newMapIndex, newNumRounds, newMaxPlayers, newbUseRoundStartTimer,
 		newPostGameTimeLimit, newbUseRoundEndTimer, newMPMissionReadyTime, newbShowTeammateNames, newUnused, newbAllowReferendums,
-		newbNoRespawn, newbQuickRoundReset, newFriendlyFireAmount, newDisabledEquipment, newDisabledTraitorEquipment, newCampaignCOOP, newAdditionalRespawnTime,
+		newbNoRespawn, newbQuickRoundReset, newFriendlyFireAmount, newDisabledEquipment, newCampaignCOOP, newAdditionalRespawnTime,
 		newbNoLeaders, newbNoKillMessages, newbEnableSnipers);
 
 log( self$"::SetServerSettings(...) ... saving config" );

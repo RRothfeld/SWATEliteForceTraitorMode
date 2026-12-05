@@ -1049,6 +1049,11 @@ log("[dkaplan] >>> NetStartNextRound()" );
     //save the current server settings
     CurrentSettings.SaveConfig();
     //reset config on the pending settings to match the current settings
+	ServerSettings(Level.PendingServerSettings).SetTraitorDisabledEquipment(
+		None,
+		CurrentSettings.DisabledTraitorEquipment,
+		false
+	);
 	ServerSettings(Level.PendingServerSettings).SetServerSettings(
 		None,
 		CurrentSettings.GameType,
@@ -1066,7 +1071,6 @@ log("[dkaplan] >>> NetStartNextRound()" );
 		CurrentSettings.bQuickRoundReset,
 		CurrentSettings.FriendlyFireAmount,
 		CurrentSettings.DisabledEquipment,
-		CurrentSettings.DisabledTraitorEquipment,
 		CurrentSettings.CampaignCOOP,
 		CurrentSettings.AdditionalRespawnTime,
 		CurrentSettings.bNoLeaders,

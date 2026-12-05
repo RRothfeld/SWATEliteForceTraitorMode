@@ -26,7 +26,7 @@ var int VOIPIgnoreStaticArray[MAX_PLAYERS];	//list of PlayerIDs ignored by this 
 replication
 {
     reliable if( Role<ROLE_Authority )
-        ServerSetSettings, ServerSetSettingsNoConfigSave, ServerSetAdminSettings, ServerSetQMMSettings, ServerSetDirty, ServerAddMap, ServerClearMaps, ServerQuickRestart, ServerCoopQMMRestart, ServerUpdateCampaignProgression;
+        ServerSetSettings, ServerSetSettingsNoConfigSave, ServerSetTraitorDisabledEquipment, ServerSetAdminSettings, ServerSetQMMSettings, ServerSetDirty, ServerAddMap, ServerClearMaps, ServerQuickRestart, ServerCoopQMMRestart, ServerUpdateCampaignProgression;
 
     // replicated functions sent to server by owning client
     reliable if( Role < ROLE_Authority )
@@ -553,6 +553,11 @@ function ServerUpdateCampaignProgression(ServerSettings Settings, int CampaignPa
 // Set the ServerSettings on the server
 ///////////////////////////////////////////////////////////////////////////////
 
+function ServerSetTraitorDisabledEquipment( ServerSettings Settings, string newDisabledTraitorEquipment, optional bool bSaveConfig )
+{
+	Settings.SetTraitorDisabledEquipment( self, newDisabledTraitorEquipment, bSaveConfig );
+}
+
 function ServerSetSettingsNoConfigSave(ServerSettings Settings,
                             EMPMode newGameType,
                             int newMapIndex,
@@ -569,7 +574,6 @@ function ServerSetSettingsNoConfigSave(ServerSettings Settings,
                             bool newbQuickRoundReset,
                             float newFriendlyFireAmount,
                             string newDisabledEquipment,
-                            string newDisabledTraitorEquipment,
 							float newCampaignCOOP,
 							int newAdditionalRespawnTime,
 							bool newbNoLeaders,
@@ -592,7 +596,6 @@ function ServerSetSettingsNoConfigSave(ServerSettings Settings,
                                 newbQuickRoundReset,
                                 newFriendlyFireAmount,
                                 newDisabledEquipment,
-                                newDisabledTraitorEquipment,
 								newCampaignCOOP,
 								newAdditionalRespawnTime,
 								newbNoLeaders,
@@ -616,7 +619,6 @@ function ServerSetSettings( ServerSettings Settings,
                             bool newbQuickRoundReset,
                             float newFriendlyFireAmount,
                             string newDisabledEquipment,
-                            string newDisabledTraitorEquipment,
 							float newCampaignCOOP,
 							int newAdditionalRespawnTime,
 							bool newbNoLeaders,
@@ -639,7 +641,6 @@ function ServerSetSettings( ServerSettings Settings,
                                 newbQuickRoundReset,
                                 newFriendlyFireAmount,
                                 newDisabledEquipment,
-                                newDisabledTraitorEquipment,
 								newCampaignCOOP,
 								newAdditionalRespawnTime,
 								newbNoLeaders,
