@@ -45,6 +45,10 @@ var protected PlayerReplicationInfo PlayerWithItem;
 // Track doors locked by SWAT outside SwatDoor to avoid shifting native SwatDoor fields.
 var private array<SwatDoor> SwatLockedDoors;
 
+// Track door wedges placed by traitors (replicated to clients so focus prompts match).
+const MAX_TRAITOR_WEDGES = 64;
+var private DeployedWedgeBase TraitorWedgedWedges[MAX_TRAITOR_WEDGES];
+
 ///////////////////////////////////////////////////////////////////////////////
 //Objectives
 const MAX_OBJECTIVES = 30;
@@ -71,7 +75,7 @@ replication
         TotalNumberOfBombs, DiffusedBombs,
         ObjectiveHidden, ObjectiveNames, ObjectiveStatus, ProcedureCalculations, ProcedureValue,
         RoundTime, SpecialTime, TimedObjectiveIndex, bWaitingForPlayers,
-		RefMgr, PlayerWithItem;
+		RefMgr, PlayerWithItem, TraitorWedgedWedges;
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -434,16 +438,75 @@ simulated function PostNetReceive()
 	}
 }
 
+private function ClearTraitorWedges()
+{
+	local int i;
+
+	for (i = 0; i < MAX_TRAITOR_WEDGES; ++i)
+	{
+		TraitorWedgedWedges[i] = None;
+	}
+}
+
 function Reset()
 {
 	Super.Reset();
 	SwatLockedDoors.Remove(0, SwatLockedDoors.Length);
+	ClearTraitorWedges();
 }
 
 simulated event Destroyed()
 {
 	SwatLockedDoors.Remove(0, SwatLockedDoors.Length);
+	ClearTraitorWedges();
 	Super.Destroyed();
+}
+
+function SetWedgeDeployedByTraitor(DeployedWedgeBase Wedge, bool bByTraitor)
+{
+	local int i;
+	local int FirstEmpty;
+
+	if (Wedge == None)
+		return;
+
+	FirstEmpty = -1;
+	for (i = 0; i < MAX_TRAITOR_WEDGES; ++i)
+	{
+		if (TraitorWedgedWedges[i] == Wedge)
+		{
+			if (!bByTraitor)
+			{
+				TraitorWedgedWedges[i] = None;
+			}
+			return;
+		}
+		else if (FirstEmpty == -1 && TraitorWedgedWedges[i] == None)
+		{
+			FirstEmpty = i;
+		}
+	}
+
+	if (bByTraitor && FirstEmpty != -1)
+	{
+		TraitorWedgedWedges[FirstEmpty] = Wedge;
+	}
+}
+
+simulated function bool IsWedgeDeployedByTraitor(DeployedWedgeBase Wedge)
+{
+	local int i;
+
+	if (Wedge == None)
+		return false;
+
+	for (i = 0; i < MAX_TRAITOR_WEDGES; ++i)
+	{
+		if (TraitorWedgedWedges[i] == Wedge)
+			return true;
+	}
+
+	return false;
 }
 
 function SetDoorLockedBySwat(SwatDoor Door, bool bLocked)

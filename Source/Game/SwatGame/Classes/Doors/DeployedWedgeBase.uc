@@ -41,9 +41,32 @@ simulated function OnDeployed()
 
 simulated function OnRemoved()
 {
+    local SwatGameReplicationInfo SGRI;
+
+    if (Level.NetMode != NM_Client)
+    {
+        SGRI = SwatGameReplicationInfo(Level.GetGameReplicationInfo());
+        if (SGRI != None)
+            SGRI.SetWedgeDeployedByTraitor(self, false);
+    }
+
     SetCollision(false, true, true);
     Hide();
     AssociatedDoor.OnUnwedged();
+}
+
+simulated function bool CanBeRemovedBy(Pawn User)
+{
+    local SwatGameReplicationInfo SGRI;
+
+    // Traitor mod: traitors can only remove wedges placed by traitors.
+    if (SwatPawn(User) != None && SwatPawn(User).IsTraitor())
+    {
+        SGRI = SwatGameReplicationInfo(Level.GetGameReplicationInfo());
+        return SGRI != None && SGRI.IsWedgeDeployedByTraitor(self);
+    }
+
+    return true;
 }
 
 //IAmUsedWithToolkit implementation
@@ -60,6 +83,9 @@ function OnUsingByToolkitBegan( Pawn User );
 // Called when qualifying completes successfully.
 function OnUsedByToolkit(Pawn User)
 {
+    if (!CanBeRemovedBy(User))
+        return;
+
     OnRemoved();
 }
 

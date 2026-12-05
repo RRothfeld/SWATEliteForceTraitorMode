@@ -1288,6 +1288,11 @@ function ServerRequestQualify( Actor DefaultFireFocusActor )
             return;
     }
 
+    if ( theEquipment.IsA( 'Toolkit' )
+        && DeployedWedgeBase( DefaultFireFocusActor ) != None
+        && !DeployedWedgeBase( DefaultFireFocusActor ).CanBeRemovedBy( self ) )
+        return;
+
     // Store the target, and then put the PlayerController into the Qualifying state.
     SwatGamePlayerController(Controller).OtherForQualifyingUse = DefaultFireFocusActor;
     SwatGamePlayerController(Controller).GotoState('QualifyingForUse');

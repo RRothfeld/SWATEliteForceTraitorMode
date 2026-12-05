@@ -2641,9 +2641,10 @@ native function vector GetSkeletalRegionCenter(ESkeletalRegion Region);
 
 // IAmUsedByWedge implementation
 
-simulated function OnUsedByWedge()
+simulated function OnUsedByWedge(optional Pawn User)
 {
     local bool CanDoorBeWedgedNow;
+    local SwatGameReplicationInfo SGRI;
 
 	if (Level.GetEngine().EnableDevTools)
 		mplog( self$"---SwatDoor::OnUsedByWedge()." );
@@ -2659,6 +2660,13 @@ simulated function OnUsedByWedge()
 
 	if (Level.GetEngine().EnableDevTools)
 		mplog( "...door was closed and stationary and not broken. Deploying wedge..." );
+
+    if ( Level.NetMode != NM_Client )
+    {
+        SGRI = GetSGRI();
+        if ( SGRI != None )
+            SGRI.SetWedgeDeployedByTraitor(DeployedWedge, SwatPawn(User) != None && SwatPawn(User).IsTraitor());
+    }
 
     DeployedWedge.OnDeployed();
     OnWedged();

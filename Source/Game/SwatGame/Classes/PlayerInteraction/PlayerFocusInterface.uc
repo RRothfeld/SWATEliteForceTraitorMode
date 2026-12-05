@@ -461,6 +461,12 @@ function bool ContextMatches(SwatPlayer Player, Actor Target, PlayerInterfaceCon
 			case 'ToolkitOnArrestedVIP':
 				return false; // PvP FIXME
 				break;
+			case 'ToolkitOnWedge':
+				if ( DeployedWedgeBase(Target) == None || !DeployedWedgeBase(Target).CanBeRemovedBy(Player) )
+				{
+					return false;
+				}
+				break;
 		}
 	}
 

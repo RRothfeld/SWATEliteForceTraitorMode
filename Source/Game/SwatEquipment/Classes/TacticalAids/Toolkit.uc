@@ -66,6 +66,10 @@ simulated function float GetQualifyDuration()
 simulated function bool CanUseOnOtherNow(Actor other) {
   local Door theDoor;
 
+  if(other.IsA('DeployedWedgeBase') && !DeployedWedgeBase(other).CanBeRemovedBy(Pawn(Owner))) {
+    return false;
+  }
+
   if(!other.IsA('Door')) {
     return true;
   }

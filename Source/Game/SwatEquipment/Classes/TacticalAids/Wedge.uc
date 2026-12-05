@@ -16,7 +16,7 @@ simulated function UsedHook()
     FirstPersonModel.Hide();
     ThirdPersonModel.Hide();
 
-    IAmUsedByWedge(Other).OnUsedByWedge();
+    IAmUsedByWedge(Other).OnUsedByWedge(Pawn(Owner));
     UpdateHUD();
 }
 
