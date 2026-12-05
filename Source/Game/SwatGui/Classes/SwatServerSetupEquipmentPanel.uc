@@ -14,6 +14,7 @@ var(SWATGui) protected EditInline Config GUILabel MyDisabledLabel;
 var private array<class> DisabledOfficerEquipment;
 var private array<class> DisabledTraitorEquipment;
 var private bool bEditingTraitors;
+var private bool bEquipmentChanged;
 
 function SetSubComponentsEnabled(bool bSetEnabled)
 {
@@ -238,6 +239,7 @@ function AddSelectedEquipment(GUIComponent Sender)
 	MyAvailableEquipment.List.Remove(MyAvailableEquipment.List.GetIndex());
 	MyDisabledEquipment.List.Add(Name, , Extra);
 	SetActiveListDisabled(class<Equipment>(DynamicLoadObject(Extra, class'Class')), true);
+	bEquipmentChanged = true;
 }
 
 function RemoveSelectedEquipment(GUIComponent Sender)
@@ -256,11 +258,18 @@ function RemoveSelectedEquipment(GUIComponent Sender)
 	MyDisabledEquipment.List.Remove(MyDisabledEquipment.List.GetIndex());
 	MyAvailableEquipment.List.Add(Name, , Extra);
 	SetActiveListDisabled(class<Equipment>(DynamicLoadObject(Extra, class'Class')), false);
+	bEquipmentChanged = true;
 }
 
 function SaveServerSettings()
 {
-	// the stuff done here was moved to SwatServerSetupAdminPanel.uc
+	local ServerSettings Settings;
+
+	Settings = ServerSettings(PlayerOwner().Level.PendingServerSettings);
+	if(bEquipmentChanged && Settings != None)
+	{
+		SwatPlayerController(PlayerOwner()).ServerSetDirty(Settings);
+	}
 }
 
 // Creates a comma-delimited list of disabled officer equipment classes
@@ -300,6 +309,7 @@ function LoadServerSettings(bool bReadOnly)
 	ParseDisabledList(Settings.DisabledTraitorEquipment, DisabledTraitorEquipment);
 
 	bEditingTraitors = false;
+	bEquipmentChanged = false;
 	RefreshEquipmentLists();
 
 	MyLessLethalBox.List.Clear();

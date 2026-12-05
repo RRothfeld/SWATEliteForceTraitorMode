@@ -229,6 +229,24 @@ function LoadMultiPlayerLoadout()
     DestroyLoadouts();
 }
 
+function RefreshFromServerSettings()
+{
+	if(MyCurrentLoadOut != None)
+	{
+		EvaluateServerDisabledEquipment();
+		if(SanitizeLoadOutForCurrentRole())
+		{
+			SaveCurrentLoadout();
+			SwatGUIController(Controller).SetMPLoadOut(MyCurrentLoadOut);
+		}
+		RefreshRoleEquipmentDisplay();
+	}
+	else
+	{
+		LoadMultiPlayerLoadout();
+	}
+}
+
 protected function SpawnLoadouts()
 {
 	EvaluateServerDisabledEquipment();

@@ -282,7 +282,7 @@ function InitialDisplay()
 }
 
 // Refresh all pocket displays and weapon availability without changing the currently active pocket/tab.
-protected function RefreshRoleEquipmentDisplay()
+function RefreshRoleEquipmentDisplay()
 {
     local int i;
 
