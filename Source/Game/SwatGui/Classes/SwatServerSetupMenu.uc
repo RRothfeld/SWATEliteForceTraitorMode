@@ -325,6 +325,7 @@ function SaveServerSettings()
                                 QuickSetupPanel.MyQuickResetBox.bChecked,
                                 AdvancedSetupPanel.MyFriendlyFireSlider.GetValue(),
                                 EquipmentPanel.GetDisabledEquipmentClasses(),
+                                EquipmentPanel.GetDisabledTraitorEquipmentClasses(),
 								-1^0,
 								AdvancedSetupPanel.MyAdditionalRespawnTimeBox.Value,
 								!AdvancedSetupPanel.MyEnableLeadersCheck.bChecked,

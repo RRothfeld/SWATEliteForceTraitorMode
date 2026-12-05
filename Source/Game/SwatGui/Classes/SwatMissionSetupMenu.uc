@@ -143,6 +143,7 @@ function InternalOnClick(GUIComponent Sender)
 						true, // Quick round reset
 						1, // Friendly fire amount (FIXME: Make this configurable)
 						"", // Disabled equipment
+						"", // Disabled traitor equipment
 						CampaignInfo, // Campaign CO-OP data
 						0, // Time between respawns
 						false, // No Leaders

@@ -108,6 +108,31 @@ function bool ValidForLoadoutSpec( class<actor> newEquip, Pocket pock )
     return true;
 }
 
+static function class<actor> GetSafeFallbackForPocket( Pocket pock )
+{
+    switch( pock )
+    {
+        case Pocket_PrimaryWeapon:
+        case Pocket_SecondaryWeapon:
+            return class<actor>(DynamicLoadObject("SwatEquipment.NoWeapon", class'Class'));
+        case Pocket_PrimaryAmmo:
+        case Pocket_SecondaryAmmo:
+            return class<actor>(DynamicLoadObject("SwatEquipment.NoAmmo", class'Class'));
+        case Pocket_BodyArmor:
+            return class<actor>(DynamicLoadObject("SwatProtectiveEquipment2.NoBodyArmor", class'Class'));
+        case Pocket_HeadArmor:
+        case Pocket_EquipOne:
+        case Pocket_EquipTwo:
+        case Pocket_EquipThree:
+        case Pocket_EquipFour:
+        case Pocket_EquipFive:
+        case Pocket_EquipSix:
+        case Pocket_Toolkit:
+            return class<actor>(DynamicLoadObject("SwatEquipment.NoEquipment", class'Class'));
+    }
+    return None;
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////
 //

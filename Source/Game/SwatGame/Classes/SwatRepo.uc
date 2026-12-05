@@ -1066,6 +1066,7 @@ log("[dkaplan] >>> NetStartNextRound()" );
 		CurrentSettings.bQuickRoundReset,
 		CurrentSettings.FriendlyFireAmount,
 		CurrentSettings.DisabledEquipment,
+		CurrentSettings.DisabledTraitorEquipment,
 		CurrentSettings.CampaignCOOP,
 		CurrentSettings.AdditionalRespawnTime,
 		CurrentSettings.bNoLeaders,

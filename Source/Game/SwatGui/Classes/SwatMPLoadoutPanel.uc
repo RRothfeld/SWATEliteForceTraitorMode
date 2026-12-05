@@ -9,6 +9,7 @@ class SwatMPLoadoutPanel extends SwatLoadoutPanel
     ;
 
 var array<class> ServerDisabledEquipment;
+var array<class> ServerDisabledTraitorEquipment;
 
 import enum EMPMode from Engine.Repo;
 
@@ -21,25 +22,204 @@ function InitComponent(GUIComponent MyOwner)
 	SwatGuiController(Controller).SetMPLoadoutPanel(self);
 }
 
-function EvaluateServerDisabledEquipment()
+private function ParseDisabledEquipmentList(string ClassListString, out array<class> TargetList)
 {
-	local ServerSettings Settings;
 	local array<string> SplitString;
+	local class LoadedClass;
 	local int i;
 
-	Settings = ServerSettings(PlayerOwner().Level.CurrentServerSettings);
+	TargetList.Length = 0;
 
-	ServerDisabledEquipment.Length = 0;
-
-	Split(Settings.DisabledEquipment, ",", SplitString);
+	Split(ClassListString, ",", SplitString);
 	for(i = 0; i < SplitString.Length; i++)
 	{
 		if(SplitString[i] == "")
 		{
 			continue;
 		}
-		ServerDisabledEquipment[ServerDisabledEquipment.Length] = class<Equipment>(DynamicLoadObject(SplitString[i], class'Class'));
+		LoadedClass = class<Equipment>(DynamicLoadObject(SplitString[i], class'Class'));
+		if(LoadedClass != None)
+		{
+			TargetList[TargetList.Length] = LoadedClass;
+		}
 	}
+}
+
+function EvaluateServerDisabledEquipment()
+{
+	local ServerSettings Settings;
+
+	Settings = ServerSettings(PlayerOwner().Level.CurrentServerSettings);
+	if(Settings == None)
+	{
+		ServerDisabledEquipment.Length = 0;
+		ServerDisabledTraitorEquipment.Length = 0;
+		return;
+	}
+
+	ParseDisabledEquipmentList(Settings.DisabledEquipment, ServerDisabledEquipment);
+	ParseDisabledEquipmentList(Settings.DisabledTraitorEquipment, ServerDisabledTraitorEquipment);
+}
+
+function bool IsTraitorLoadout()
+{
+	if(MyCurrentLoadOut != None && MyCurrentLoadOut.LoadOutSpec[Pocket.Pocket_CustomSkin] != None)
+	{
+		return InStr(Caps(String(MyCurrentLoadOut.LoadOutSpec[Pocket.Pocket_CustomSkin])), "SUSPECT") != -1;
+	}
+
+	if(MyCurrentLoadOut != None && MyCurrentLoadOut.GetCustomSkinSpec() != "")
+	{
+		return InStr(Caps(MyCurrentLoadOut.GetCustomSkinSpec()), "SUSPECT") != -1;
+	}
+
+	return false;
+}
+
+private function bool IsServerDisabledForCurrentRole(class EquipmentClass)
+{
+	local int i;
+
+	if(EquipmentClass == None)
+	{
+		return false;
+	}
+
+	if(IsTraitorLoadout())
+	{
+		for(i = 0; i < ServerDisabledTraitorEquipment.Length; i++)
+		{
+			if(EquipmentClass == ServerDisabledTraitorEquipment[i])
+			{
+				return true;
+			}
+		}
+	}
+	else
+	{
+		for(i = 0; i < ServerDisabledEquipment.Length; i++)
+		{
+			if(EquipmentClass == ServerDisabledEquipment[i])
+			{
+				return true;
+			}
+		}
+	}
+
+	return false;
+}
+
+private function class<actor> FindValidAmmoForWeapon(class<FiredWeapon> WeaponClass)
+{
+	local int i;
+	local class<actor> AmmoClass;
+
+	if(WeaponClass == None)
+	{
+		return MyCurrentLoadOut.GetSafeFallbackForPocket(Pocket_PrimaryAmmo);
+	}
+
+	for(i = 0; i < WeaponClass.default.PlayerAmmoOption.Length; i++)
+	{
+		AmmoClass = class<actor>(DynamicLoadObject(WeaponClass.default.PlayerAmmoOption[i], class'Class', true));
+		if(AmmoClass != None && CheckValidity(AmmoClass, NETVALID_All))
+		{
+			return AmmoClass;
+		}
+	}
+
+	return None;
+}
+
+private function bool SanitizeWeaponPair(Pocket WeaponPocket, Pocket AmmoPocket)
+{
+	local class<actor> CurrentItem;
+	local class<actor> FallbackWeapon;
+	local class<actor> FallbackAmmo;
+	local bool bChanged;
+
+	FallbackWeapon = class'LoadOutValidationBase'.static.GetSafeFallbackForPocket(WeaponPocket);
+	FallbackAmmo = class'LoadOutValidationBase'.static.GetSafeFallbackForPocket(AmmoPocket);
+
+	CurrentItem = MyCurrentLoadOut.LoadOutSpec[WeaponPocket];
+	if(CurrentItem != None && (!CheckValidity(CurrentItem, NETVALID_All) || !CheckCampaignValid(CurrentItem)))
+	{
+		if(MyCurrentLoadOut.LoadOutSpec[WeaponPocket] != FallbackWeapon)
+		{
+			MyCurrentLoadOut.LoadOutSpec[WeaponPocket] = FallbackWeapon;
+			bChanged = true;
+		}
+		if(MyCurrentLoadOut.LoadOutSpec[AmmoPocket] != FallbackAmmo)
+		{
+			MyCurrentLoadOut.LoadOutSpec[AmmoPocket] = FallbackAmmo;
+			bChanged = true;
+		}
+		return bChanged;
+	}
+
+	// Weapon is valid; ensure its selected ammo is valid for both weapon and role
+	CurrentItem = MyCurrentLoadOut.LoadOutSpec[AmmoPocket];
+	if(CurrentItem == None || !CheckValidity(CurrentItem, NETVALID_All) || !MyCurrentLoadOut.ValidForLoadoutSpec(CurrentItem, AmmoPocket))
+	{
+		FallbackAmmo = FindValidAmmoForWeapon(class<FiredWeapon>(MyCurrentLoadOut.LoadOutSpec[WeaponPocket]));
+		if(FallbackAmmo != None)
+		{
+			if(MyCurrentLoadOut.LoadOutSpec[AmmoPocket] != FallbackAmmo)
+			{
+				MyCurrentLoadOut.LoadOutSpec[AmmoPocket] = FallbackAmmo;
+				bChanged = true;
+			}
+		}
+		else
+		{
+			// All ammo options for this weapon are disabled; remove the weapon too
+			MyCurrentLoadOut.LoadOutSpec[WeaponPocket] = FallbackWeapon;
+			MyCurrentLoadOut.LoadOutSpec[AmmoPocket] = class'LoadOutValidationBase'.static.GetSafeFallbackForPocket(AmmoPocket);
+			bChanged = true;
+		}
+	}
+
+	return bChanged;
+}
+
+// Check all pockets against the active role (Officer or Traitor) and remove disabled items.
+function bool SanitizeLoadOutForCurrentRole()
+{
+	local int i;
+	local bool bChanged;
+	local class<actor> CurrentItem;
+	local class<actor> FallbackItem;
+
+	if(MyCurrentLoadOut == None)
+	{
+		return false;
+	}
+
+	if(SanitizeWeaponPair(Pocket.Pocket_PrimaryWeapon, Pocket.Pocket_PrimaryAmmo))
+	{
+		bChanged = true;
+	}
+	if(SanitizeWeaponPair(Pocket.Pocket_SecondaryWeapon, Pocket.Pocket_SecondaryAmmo))
+	{
+		bChanged = true;
+	}
+
+	// Check remaining equipment and armor pockets
+	for(i = Pocket.Pocket_EquipOne; i <= Pocket.Pocket_Toolkit; i++)
+	{
+		CurrentItem = MyCurrentLoadOut.LoadOutSpec[i];
+		if(CurrentItem != None && (!CheckValidity(CurrentItem, NETVALID_All) || !CheckCampaignValid(CurrentItem) || !MyCurrentLoadOut.ValidForLoadoutSpec(CurrentItem, Pocket(i))))
+		{
+			FallbackItem = class'LoadOutValidationBase'.static.GetSafeFallbackForPocket(Pocket(i));
+			if(FallbackItem != None && MyCurrentLoadOut.LoadOutSpec[i] != FallbackItem)
+			{
+				MyCurrentLoadOut.LoadOutSpec[i] = FallbackItem;
+				bChanged = true;
+			}
+		}
+	}
+
+	return bChanged;
 }
 
 function LoadMultiPlayerLoadout()
@@ -69,7 +249,10 @@ function LoadLoadOut( String loadOutName, optional bool bForceSpawn )
 {
     Super.LoadLoadOut( loadOutName, bForceSpawn );
 
-//    MyCurrentLoadOut.ValidateLoadOutSpec();
+    if(SanitizeLoadOutForCurrentRole())
+    {
+        SaveCurrentLoadout();
+    }
     SwatGUIController(Controller).SetMPLoadOut( MyCurrentLoadOut );
 }
 
@@ -95,7 +278,16 @@ function ChangeLoadOut( Pocket thePocket )
             SwatGUIController(Controller).SetMPLoadOutPocketWeapon( Pocket_SecondaryWeapon, MyCurrentLoadOut.LoadOutSpec[Pocket.Pocket_SecondaryWeapon], MyCurrentLoadOut.LoadOutSpec[Pocket.Pocket_SecondaryAmmo] );
             break;
 		    case Pocket_CustomSkin:
-			      SwatGUIController(Controller).SetMPLoadOutPocketCustomSkin( Pocket_CustomSkin, String(EquipmentList[thePocket].GetObject()) );
+			      if(SanitizeLoadOutForCurrentRole())
+			      {
+			          SaveCurrentLoadout();
+			          SwatGUIController(Controller).SetMPLoadOut( MyCurrentLoadOut );
+			      }
+			      else
+			      {
+			          SwatGUIController(Controller).SetMPLoadOutPocketCustomSkin( Pocket_CustomSkin, String(EquipmentList[thePocket].GetObject()) );
+			      }
+			      RefreshRoleEquipmentDisplay();
 			      break;
         default:
             theItem = class<actor>(EquipmentList[thePocket].GetObject());
@@ -122,15 +314,10 @@ protected function MagazineCountChange(GUIComponent Sender) {
 
 function bool CheckValidity( class EquipmentClass, eNetworkValidity type )
 {
-	local int i;
-
-	// Check for server disabled equipment
-	for(i = 0; i < ServerDisabledEquipment.Length; i++)
+	// Check for server disabled equipment for the current role (Officer or Traitor)
+	if(IsServerDisabledForCurrentRole(EquipmentClass))
 	{
-		if(EquipmentClass == ServerDisabledEquipment[i])
-		{
-			return false;
-		}
+		return false;
 	}
 
     return (type == NETVALID_MPOnly) || (Super.CheckValidity( EquipmentClass, type ));

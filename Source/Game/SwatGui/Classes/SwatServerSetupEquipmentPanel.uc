@@ -8,6 +8,12 @@ var(SWATGui) protected EditInline Config GUIListBox MyAvailableEquipment;
 var(SWATGui) protected EditInline Config GUIListBox MyDisabledEquipment;
 var(SWATGui) protected EditInline Config GUIButton AddEquipment;
 var(SWATGui) protected EditInline Config GUIButton RemoveEquipment;
+var(SWATGui) protected EditInline Config GUIButton MyRoleToggleButton;
+var(SWATGui) protected EditInline Config GUILabel MyDisabledLabel;
+
+var private array<class> DisabledOfficerEquipment;
+var private array<class> DisabledTraitorEquipment;
+var private bool bEditingTraitors;
 
 function SetSubComponentsEnabled(bool bSetEnabled)
 {
@@ -16,6 +22,10 @@ function SetSubComponentsEnabled(bool bSetEnabled)
 	MyDisabledEquipment.SetEnabled(bSetEnabled);
 	AddEquipment.SetEnabled(bSetEnabled);
 	RemoveEquipment.SetEnabled(bSetEnabled);
+	if (MyRoleToggleButton != None)
+	{
+		MyRoleToggleButton.SetEnabled(true);
+	}
 }
 
 function InternalOnActivate()
@@ -24,6 +34,10 @@ function InternalOnActivate()
 
 	AddEquipment.OnClick = AddSelectedEquipment;
 	RemoveEquipment.OnClick = RemoveSelectedEquipment;
+	if (MyRoleToggleButton != None)
+	{
+		MyRoleToggleButton.OnClick = ToggleRoleClicked;
+	}
 }
 
 //
@@ -32,16 +46,198 @@ event HandleParameters(string Param1, string Param2, optional int Param3)
 	LoadServerSettings( !SwatServerSetupMenu.bIsAdmin );
 }
 
+private function ToggleRoleClicked(GUIComponent Sender)
+{
+	bEditingTraitors = !bEditingTraitors;
+	RefreshEquipmentLists();
+}
+
+private function bool IsClassInList(class TargetClass, array<class> List)
+{
+	local int i;
+
+	for(i = 0; i < List.Length; i++)
+	{
+		if(List[i] == TargetClass)
+		{
+			return true;
+		}
+	}
+
+	return false;
+}
+
+private function ParseDisabledList(string ClassListString, out array<class> OutClasses)
+{
+	local array<string> SplitClasses;
+	local class LoadedClass;
+	local int i;
+
+	OutClasses.Length = 0;
+	Split(ClassListString, ",", SplitClasses);
+	for(i = 0; i < SplitClasses.Length; i++)
+	{
+		if(SplitClasses[i] == "")
+		{
+			continue;
+		}
+		LoadedClass = class<Equipment>(DynamicLoadObject(SplitClasses[i], class'Class'));
+		if(LoadedClass != None && !IsClassInList(LoadedClass, OutClasses))
+		{
+			OutClasses[OutClasses.Length] = LoadedClass;
+		}
+	}
+}
+
+private function string JoinDisabledList(array<class> Classes)
+{
+	local int i;
+	local string S;
+
+	for(i = 0; i < Classes.Length; i++)
+	{
+		if(Classes[i] != None)
+		{
+			S = S $ string(Classes[i]) $ ",";
+		}
+	}
+
+	return S;
+}
+
+private function SetActiveListDisabled(class EquipClass, bool bDisable)
+{
+	local int i;
+
+	if(EquipClass == None)
+	{
+		return;
+	}
+
+	if(bEditingTraitors)
+	{
+		if(bDisable)
+		{
+			if(!IsClassInList(EquipClass, DisabledTraitorEquipment))
+			{
+				DisabledTraitorEquipment[DisabledTraitorEquipment.Length] = EquipClass;
+			}
+		}
+		else
+		{
+			for(i = 0; i < DisabledTraitorEquipment.Length; i++)
+			{
+				if(DisabledTraitorEquipment[i] == EquipClass)
+				{
+					DisabledTraitorEquipment.Remove(i, 1);
+					break;
+				}
+			}
+		}
+	}
+	else
+	{
+		if(bDisable)
+		{
+			if(!IsClassInList(EquipClass, DisabledOfficerEquipment))
+			{
+				DisabledOfficerEquipment[DisabledOfficerEquipment.Length] = EquipClass;
+			}
+		}
+		else
+		{
+			for(i = 0; i < DisabledOfficerEquipment.Length; i++)
+			{
+				if(DisabledOfficerEquipment[i] == EquipClass)
+				{
+					DisabledOfficerEquipment.Remove(i, 1);
+					break;
+				}
+			}
+		}
+	}
+}
+
+private function RefreshEquipmentLists()
+{
+	local class H;
+	local class<Equipment> HE;
+	local class Base;
+	local bool bDisabled;
+
+	MyAvailableEquipment.List.Clear();
+	MyDisabledEquipment.List.Clear();
+
+	Base = class'Engine.Equipment';
+	foreach AllClasses(Base, H)
+	{
+		HE = class<Equipment>(H);
+
+		if(!HE.static.IsUsableByPlayer())
+		{
+			continue;
+		}
+
+		if(bEditingTraitors)
+		{
+			bDisabled = IsClassInList(H, DisabledTraitorEquipment);
+		}
+		else
+		{
+			bDisabled = IsClassInList(H, DisabledOfficerEquipment);
+		}
+
+		if(bDisabled)
+		{
+			MyDisabledEquipment.List.Add(HE.static.GetFriendlyName(), , string(H));
+		}
+		else
+		{
+			MyAvailableEquipment.List.Add(HE.static.GetFriendlyName(), , string(H));
+		}
+	}
+
+	if(MyRoleToggleButton != None)
+	{
+		if(bEditingTraitors)
+		{
+			MyRoleToggleButton.SetCaption("Role: Traitors");
+		}
+		else
+		{
+			MyRoleToggleButton.SetCaption("Role: Officers");
+		}
+	}
+
+	if(MyDisabledLabel != None)
+	{
+		if(bEditingTraitors)
+		{
+			MyDisabledLabel.SetCaption("Disabled (Traitors)");
+		}
+		else
+		{
+			MyDisabledLabel.SetCaption("Disabled (Officers)");
+		}
+	}
+}
+
 function AddSelectedEquipment(GUIComponent Sender)
 {
 	local string Name;
 	local string Extra;
+
+	if(MyAvailableEquipment.List.GetIndex() < 0)
+	{
+		return;
+	}
 
 	Name = MyAvailableEquipment.List.Get();
 	Extra = MyAvailableEquipment.List.GetExtra();
 
 	MyAvailableEquipment.List.Remove(MyAvailableEquipment.List.GetIndex());
 	MyDisabledEquipment.List.Add(Name, , Extra);
+	SetActiveListDisabled(class<Equipment>(DynamicLoadObject(Extra, class'Class')), true);
 }
 
 function RemoveSelectedEquipment(GUIComponent Sender)
@@ -49,11 +245,17 @@ function RemoveSelectedEquipment(GUIComponent Sender)
 	local string Name;
 	local string Extra;
 
+	if(MyDisabledEquipment.List.GetIndex() < 0)
+	{
+		return;
+	}
+
 	Name = MyDisabledEquipment.List.Get();
 	Extra = MyDisabledEquipment.List.GetExtra();
 
 	MyDisabledEquipment.List.Remove(MyDisabledEquipment.List.GetIndex());
 	MyAvailableEquipment.List.Add(Name, , Extra);
+	SetActiveListDisabled(class<Equipment>(DynamicLoadObject(Extra, class'Class')), false);
 }
 
 function SaveServerSettings()
@@ -61,19 +263,17 @@ function SaveServerSettings()
 	// the stuff done here was moved to SwatServerSetupAdminPanel.uc
 }
 
-// Creates a comma-delimited list of disabled equipment classes based on the contents of MyDisabledEquipment
+// Creates a comma-delimited list of disabled officer equipment classes
 // For instance, "SwatEquipment.ColtM1911HG,SwatEquipment.BreachingSG" disables the M1911 and the Breaching Shotgun
 function string GetDisabledEquipmentClasses()
 {
-	local int i;
-	local string S;
+	return JoinDisabledList(DisabledOfficerEquipment);
+}
 
-	for(i = 0; i < MyDisabledEquipment.List.ElementCount(); i++)
-	{
-		S = S $ MyDisabledEquipment.List.GetExtraAtIndex(i) $ ",";
-	}
-
-	return S;
+// Creates a comma-delimited list of disabled traitor equipment classes
+function string GetDisabledTraitorEquipmentClasses()
+{
+	return JoinDisabledList(DisabledTraitorEquipment);
 }
 
 // Loads up the server settings
@@ -82,12 +282,6 @@ function LoadServerSettings(bool bReadOnly)
 	local int i;
 	local ServerSettings Settings;
 	local string LessLethalLoadoutName;
-	local class H;
-	local class<Equipment> HE;
-	local class Base;
-	local array<class> AllDisabledEquipment;
-	local array<string> SplitClasses;
-	local bool bSkip;
 
 	//
 	if( bReadOnly )
@@ -101,48 +295,14 @@ function LoadServerSettings(bool bReadOnly)
 		LessLethalLoadoutName = class'SwatGame.SwatAdmin'.default.LessLethalLoadoutName;
 	}
 
-	// Figure out what classes are disabled
-	Split(Settings.DisabledEquipment, ",", SplitClasses);
-	for(i = 0; i < SplitClasses.Length; i++)
-	{
-		AllDisabledEquipment[AllDisabledEquipment.Length] = class<Equipment>(DynamicLoadObject(SplitClasses[i], class'Class'));
-	}
+	// Figure out what classes are disabled for Officers and Traitors
+	ParseDisabledList(Settings.DisabledEquipment, DisabledOfficerEquipment);
+	ParseDisabledList(Settings.DisabledTraitorEquipment, DisabledTraitorEquipment);
 
-	// Clear out everything
-	MyAvailableEquipment.List.Clear();
-	MyDisabledEquipment.List.Clear();
+	bEditingTraitors = false;
+	RefreshEquipmentLists();
+
 	MyLessLethalBox.List.Clear();
-
-	// Populate the list of enabled/disabled equipment...this is a pretty expensive operation tbh
-	Base = class'Engine.Equipment';
-	foreach AllClasses(Base, H)
-	{
-		HE = class<Equipment>(H);
-		bSkip = false;
-
-		if(!HE.static.IsUsableByPlayer())
-		{
-			continue;
-		}
-
-		// There are some things that we should NEVER consider when making this list because they are not player-attainable
-		for(i = 0; i < AllDisabledEquipment.Length; i++)
-		{
-			if(H == AllDisabledEquipment[i])
-			{
-				MyDisabledEquipment.List.Add(HE.static.GetFriendlyName(), , string(H));
-				bSkip = true;
-				break;
-			}
-		}
-
-		if(bSkip)
-		{
-			continue;
-		}
-
-		MyAvailableEquipment.List.Add(HE.static.GetFriendlyName(), , string(H));
-	}
 
 	// Populate the list of loadouts and set the loadout to match
 	for( i = 0; i < GC.CustomEquipmentLoadouts.Length; i++ )

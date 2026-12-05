@@ -174,6 +174,7 @@ function PlayScenario( string ScenarioName, string PackName )
         CurrentSettings.bQuickRoundReset,
         CurrentSettings.FriendlyFireAmount,
         CurrentSettings.DisabledEquipment,
+        CurrentSettings.DisabledTraitorEquipment,
 				CurrentSettings.CampaignCOOP,
 		CurrentSettings.AdditionalRespawnTime,
 		CurrentSettings.bNoLeaders,

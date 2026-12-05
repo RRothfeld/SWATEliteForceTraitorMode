@@ -64,6 +64,70 @@ simulated function Initialize(DynamicLoadOutSpec DynamicSpec, bool IsSuspect)
     //PrintLoadOutToMPLog();
 }
 
+simulated protected function bool IsTraitorCustomSkin()
+{
+    return InStr(Caps(CustomSkinSpec), "SUSPECT") != -1;
+}
+
+simulated protected function bool IsServerDisabledEquipment( class<Actor> CheckClass )
+{
+    local ServerSettings Settings;
+
+    if( CheckClass == None || Level.NetMode == NM_Standalone )
+        return false;
+
+    Settings = ServerSettings(Level.CurrentServerSettings);
+    return Settings != None && Settings.IsEquipmentDisabled( CheckClass, IsTraitorCustomSkin() );
+}
+
+simulated protected function class<Actor> FindValidAmmoForWeapon( class<FiredWeapon> WeaponClass )
+{
+    local int i;
+    local class<Actor> AmmoClass;
+
+    if( WeaponClass == None )
+        return GetSafeFallbackForPocket( Pocket_PrimaryAmmo );
+
+    for( i = 0; i < WeaponClass.default.PlayerAmmoOption.Length; i++ )
+    {
+        AmmoClass = class<Actor>(DynamicLoadObject(WeaponClass.default.PlayerAmmoOption[i], class'Class', true));
+        if( AmmoClass != None && !IsServerDisabledEquipment(AmmoClass) )
+            return AmmoClass;
+    }
+
+    return None;
+}
+
+simulated protected function SanitizeWeaponPairForServer( Pocket WeaponPocket, Pocket AmmoPocket )
+{
+    local class<Actor> FallbackWeapon;
+    local class<Actor> FallbackAmmo;
+
+    FallbackWeapon = GetSafeFallbackForPocket( WeaponPocket );
+    FallbackAmmo = GetSafeFallbackForPocket( AmmoPocket );
+
+    if( IsServerDisabledEquipment( LoadOutSpec[WeaponPocket] ) || LoadOutSpec[WeaponPocket] == FallbackWeapon )
+    {
+        LoadOutSpec[WeaponPocket] = FallbackWeapon;
+        LoadOutSpec[AmmoPocket] = FallbackAmmo;
+        return;
+    }
+
+    if( IsServerDisabledEquipment( LoadOutSpec[AmmoPocket] ) || !ValidForLoadoutSpec( LoadOutSpec[AmmoPocket], AmmoPocket ) )
+    {
+        FallbackAmmo = FindValidAmmoForWeapon( class<FiredWeapon>(LoadOutSpec[WeaponPocket]) );
+        if( FallbackAmmo != None )
+        {
+            LoadOutSpec[AmmoPocket] = FallbackAmmo;
+        }
+        else
+        {
+            LoadOutSpec[WeaponPocket] = FallbackWeapon;
+            LoadOutSpec[AmmoPocket] = FallbackAmmo;
+        }
+    }
+}
+
 /////////////////////////////////////////////////////////////////////////////////////////////////////
 // Mutate the static loadout with the given dynamic loadout.
 //      Ignore any invalid equipment in the dynamic loadout
@@ -72,14 +136,27 @@ simulated function Initialize(DynamicLoadOutSpec DynamicSpec, bool IsSuspect)
 simulated protected function MutateLoadOutSpec(DynamicLoadOutSpec DynamicSpec, bool IsSuspect)
 {
     local int i;
+    local class<Actor> Fallback;
 
     // The VIP may have no dynamic part, and, in cases like that, no mutation
     // is necessary.
     if ( DynamicSpec == None )
         return;
 
+    CustomSkinSpec = DynamicSpec.CustomSkinSpec;
+
     for( i = 0; i <= Pocket.Pocket_Toolkit; i++ )
     {
+        if( IsServerDisabledEquipment( DynamicSpec.LoadOutSpec[i] ) )
+        {
+            Fallback = GetSafeFallbackForPocket( Pocket(i) );
+            if( Fallback != None )
+                LoadOutSpec[i] = Fallback;
+            else
+                LoadOutSpec[i] = DLOClassForPocket( Pocket(i), 0 );
+            continue;
+        }
+
         if( ValidateEquipmentForPocket( Pocket(i), DynamicSpec.LoadOutSpec[i] ) &&
             DynamicSpec.ValidForLoadoutSpec( DynamicSpec.LoadOutSpec[i], Pocket(i) ) )
 		{
@@ -92,13 +169,14 @@ simulated protected function MutateLoadOutSpec(DynamicLoadOutSpec DynamicSpec, b
         }
     }
 
+    SanitizeWeaponPairForServer( Pocket_PrimaryWeapon, Pocket_PrimaryAmmo );
+    SanitizeWeaponPairForServer( Pocket_SecondaryWeapon, Pocket_SecondaryAmmo );
+
     for( i = 0; i < MaterialPocket.EnumCount; i++ )
     {
         if( DynamicSpec.MaterialSpec[i] != None )
             MaterialSpec[i] = DynamicSpec.MaterialSpec[i];
     }
-
-	CustomSkinSpec = DynamicSpec.CustomSkinSpec;
 }
 
 /////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -139,6 +217,9 @@ simulated function bool ValidateLoadOutSpec(bool IsSuspect, DynamicLoadoutSpec D
     }
 	mplog(self.name$"...ValidateLoadOutSpec: checked max weight");
 
+    SanitizeWeaponPairForServer( Pocket_PrimaryWeapon, Pocket_PrimaryAmmo );
+    SanitizeWeaponPairForServer( Pocket_SecondaryWeapon, Pocket_SecondaryAmmo );
+
     for( i = 0; i < Pocket.EnumCount; i++ )
     {
 		    if( i == Pocket.Pocket_CustomSkin )
@@ -146,6 +227,14 @@ simulated function bool ValidateLoadOutSpec(bool IsSuspect, DynamicLoadoutSpec D
 			     ValidatePocketCustomSkin(IsSuspect);
 			     continue;
 		    }
+
+        if( IsServerDisabledEquipment( LoadOutSpec[i] ) )
+        {
+            LoadOutSpec[i] = GetSafeFallbackForPocket( Pocket(i) );
+            if( LoadOutSpec[i] == None )
+                LoadOutSpec[i] = DLOClassForPocket( Pocket(i), 0 );
+            continue;
+        }
 
         if( !ValidateEquipmentForPocket( Pocket(i), LoadOutSpec[i] ) ||
             !ValidForLoadoutSpec( LoadOutSpec[i], Pocket(i) ) )
@@ -188,15 +277,13 @@ simulated protected function bool ValidateEquipmentForPocket( Pocket pock, class
     local class<Actor> EquipClass;
     local int NumEquipment;
     local bool Valid;
-	local ServerSettings Settings;
 
     NumEquipment = GC.AvailableEquipmentPockets[pock].EquipmentClassName.Length;
 
     if( CheckClass == None && NumEquipment == 0)
         return true;
 
-	Settings = ServerSettings(Level.CurrentServerSettings);
-	if(Level.NetMode != NM_Standalone && Settings.IsEquipmentDisabled(CheckClass))
+	if( IsServerDisabledEquipment(CheckClass) )
 	{
 		return false;
 	}

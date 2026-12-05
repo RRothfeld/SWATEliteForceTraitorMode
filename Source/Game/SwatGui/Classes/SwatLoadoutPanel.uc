@@ -281,6 +281,34 @@ function InitialDisplay()
     DisplayTab(ActiveTab);
 }
 
+// Refresh all pocket displays and weapon availability without changing the currently active pocket/tab.
+protected function RefreshRoleEquipmentDisplay()
+{
+    local int i;
+
+    for( i = 0; i < Pocket.EnumCount; i++ )
+    {
+        if( !CheckValidity(None, GC.AvailableEquipmentPockets[i].DisplayValidity ) )
+        {
+            continue;
+        }
+
+        UpdateIndex( Pocket(i) );
+        DisplayEquipment( Pocket(i) );
+    }
+
+    CachedAvailablePrimaryTypes.Length = 0;
+    CachedAvailableSecondaryTypes.Length = 0;
+    PopulateUnlockedEquipment();
+
+    if( ActiveAmmoPocket != Pocket_Invalid )
+    {
+        UpdateCategorizationInfo( ActivePocket == Pocket_PrimaryWeapon );
+    }
+
+    UpdateWeights();
+}
+
 ///////////////////////////
 // Functions for erroring if we have too much Weight
 ///////////////////////////
@@ -1022,7 +1050,9 @@ protected function RepopulateAmmoInformationForNewWeapon(class<SwatWeapon> TheNe
       MyWeaponAttachmentBox.AddItem(TheNewWeapon.default.NoVariantName, None);
       for(i = 0; i < TheNewWeapon.default.SelectableVariants.length; i++) {
         //log("Add attachment: "$TheNewWeapon.default.SelectableVariants[i].VariantClass);
-        MyWeaponAttachmentBox.AddItem(TheNewWeapon.default.SelectableVariants[i].VariantName, TheNewWeapon.default.SelectableVariants[i].VariantClass);
+        if(CheckValidity(TheNewWeapon.default.SelectableVariants[i].VariantClass, NETVALID_All)) {
+          MyWeaponAttachmentBox.AddItem(TheNewWeapon.default.SelectableVariants[i].VariantName, TheNewWeapon.default.SelectableVariants[i].VariantClass);
+        }
       }
 
       // Set attachment box to null attachment

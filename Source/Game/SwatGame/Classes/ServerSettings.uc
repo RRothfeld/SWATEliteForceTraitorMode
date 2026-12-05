@@ -26,6 +26,7 @@ var(ServerSettings) config bool           bNoRespawn "If true, the server will n
 var(ServerSettings) config bool           bQuickRoundReset "If true, the server will perform a quick reset in between rounds on the same map; if false, the server will do a full SwitchLevel between rounds";
 var(ServerSettings) config float          FriendlyFireAmount "The damage modifier for friendly fire [0...1]";
 var(ServerSettings) config string         DisabledEquipment "Equipment that is disabled on the server";
+var(ServerSettings) config string         DisabledTraitorEquipment "Equipment that is disabled on the server for traitors";
 var(ServerSettings) config float          CampaignCOOP "Contains Campaign CO-OP settings (bitpacked)";
 var(ServerSettings) config int            AdditionalRespawnTime "Time (in seconds) added to the delay time between respawn waves.";
 var(ServerSettings) config bool           bNoLeaders "If true, new 'leader' functionality in SWAT 4 expansion is disabled.";
@@ -47,6 +48,7 @@ var(ServerSettings) config int				TeamForcedMax "If bForceTeamMax, the maximum n
 
 // Cached stuff
 var private array<class> CachedDisabledEquipment;
+var private array<class> CachedDisabledTraitorEquipment;
 var private bool CacheBuilt;
 
 // v7
@@ -67,7 +69,7 @@ replication
 		GameType, Maps, NumMaps, MapIndex, NumRounds,
         MaxPlayers, RoundNumber, bUseRoundStartTimer, PostGameTimeLimit,
         bUseRoundEndTimer, MPMissionReadyTime, bShowTeammateNames, Unused, bAllowReferendums, bNoRespawn,
-        bQuickRoundReset, FriendlyFireAmount, DisabledEquipment,
+        bQuickRoundReset, FriendlyFireAmount, DisabledEquipment, DisabledTraitorEquipment,
         ServerName, Password, bPassworded, bLAN, AdditionalRespawnTime, CampaignCOOP,
 		bNoLeaders, bNoKillMessages, bEnableSnipers,
 		bIsQMM, QMMUseCustomBriefing, QMMCustomBriefing, QMMScenario;
@@ -178,6 +180,7 @@ function SetServerSettingsNoConfigSave(PlayerController PC,
                             bool newbQuickRoundReset,
                             float newFriendlyFireAmount,
                             string newDisabledEquipment,
+                            string newDisabledTraitorEquipment,
 							float newCampaignCOOP,
 							int newAdditionalRespawnTime,
 							bool newbNoLeaders,
@@ -199,6 +202,8 @@ function SetServerSettingsNoConfigSave(PlayerController PC,
     bQuickRoundReset = newbQuickRoundReset;
     FriendlyFireAmount = newFriendlyFireAmount;
     DisabledEquipment = newDisabledEquipment;
+    DisabledTraitorEquipment = newDisabledTraitorEquipment;
+    CacheBuilt = false;
 	CampaignCOOP = newCampaignCOOP;
 	AdditionalRespawnTime = newAdditionalRespawnTime;
 	bNoLeaders = newbNoLeaders;
@@ -224,13 +229,14 @@ function SetServerSettings( PlayerController PC,
                             bool newbQuickRoundReset,
                             float newFriendlyFireAmount,
                             string newDisabledEquipment,
+                            string newDisabledTraitorEquipment,
 							float newCampaignCOOP,
 							int newAdditionalRespawnTime,
 							bool newbNoLeaders,
 							bool newbNoKillMessages,
 							bool newbEnableSnipers)
 {
-log( self$"::SetServerSettings( "$PC$", newGameType="$GetEnum(EMPMode,newGameType)$", newMapIndex="$newMapIndex$", newNumRounds="$newNumRounds$", newMaxPlayers="$newMaxPlayers$", newUseRoundStartTimer="$newbUseRoundStartTimer$", newPostGameTimeLimit="$newPostGameTimeLimit$", newUseRoundEndTimer="$newbUseRoundEndTimer$", newMPMissionReadyTime="$newMPMissionReadyTime$", newbShowTeammateNames="$newbShowTeammateNames$", newUnused="$newUnused$", newbAllowReferendums="$newbAllowReferendums$", newbNoRespawn="$newbNoRespawn$", newbQuickRoundReset="$newbQuickRoundReset$", newFriendlyFireAmount="$newFriendlyFireAmount$", newDisabledEquipment="$newDisabledEquipment$" )" );
+log( self$"::SetServerSettings( "$PC$", newGameType="$GetEnum(EMPMode,newGameType)$", newMapIndex="$newMapIndex$", newNumRounds="$newNumRounds$", newMaxPlayers="$newMaxPlayers$", newUseRoundStartTimer="$newbUseRoundStartTimer$", newPostGameTimeLimit="$newPostGameTimeLimit$", newUseRoundEndTimer="$newbUseRoundEndTimer$", newMPMissionReadyTime="$newMPMissionReadyTime$", newbShowTeammateNames="$newbShowTeammateNames$", newUnused="$newUnused$", newbAllowReferendums="$newbAllowReferendums$", newbNoRespawn="$newbNoRespawn$", newbQuickRoundReset="$newbQuickRoundReset$", newFriendlyFireAmount="$newFriendlyFireAmount$", newDisabledEquipment="$newDisabledEquipment$", newDisabledTraitorEquipment="$newDisabledTraitorEquipment$" )" );
 
 	if(Level.Game.IsA('SwatGameInfo') && PC != None &&
 		!SwatGameInfo(Level.Game).Admin.ActionAllowed(PC, AdminPermissions.Permission_ChangeSettings))
@@ -240,7 +246,7 @@ log( self$"::SetServerSettings( "$PC$", newGameType="$GetEnum(EMPMode,newGameTyp
 
 	SetServerSettingsNoConfigSave(PC, newGameType, newMapIndex, newNumRounds, newMaxPlayers, newbUseRoundStartTimer,
 		newPostGameTimeLimit, newbUseRoundEndTimer, newMPMissionReadyTime, newbShowTeammateNames, newUnused, newbAllowReferendums,
-		newbNoRespawn, newbQuickRoundReset, newFriendlyFireAmount, newDisabledEquipment, newCampaignCOOP, newAdditionalRespawnTime,
+		newbNoRespawn, newbQuickRoundReset, newFriendlyFireAmount, newDisabledEquipment, newDisabledTraitorEquipment, newCampaignCOOP, newAdditionalRespawnTime,
 		newbNoLeaders, newbNoKillMessages, newbEnableSnipers);
 
 log( self$"::SetServerSettings(...) ... saving config" );
@@ -374,7 +380,7 @@ private function LoadMapListForGameType()
 // Cached settings for DisabledEquipment so we aren't running repeated computations
 // DO NOT call this on the client, it has its own means of caching
 
-function bool IsEquipmentDisabled(class EquipmentClass)
+function bool IsEquipmentDisabled(class EquipmentClass, optional bool bIsTraitor)
 {
 	local int i;
 	local array<string> SplitString;
@@ -385,17 +391,44 @@ function bool IsEquipmentDisabled(class EquipmentClass)
 		Split(DisabledEquipment, ",", SplitString);
 		for(i = 0; i < SplitString.Length; i++)
 		{
-			CachedDisabledEquipment[i] = class<Equipment>(DynamicLoadObject(SplitString[i], class'Class'));
+			if(SplitString[i] != "")
+			{
+				CachedDisabledEquipment[CachedDisabledEquipment.Length] = class<Equipment>(DynamicLoadObject(SplitString[i], class'Class'));
+			}
+		}
+
+		CachedDisabledTraitorEquipment.Length = 0;
+		SplitString.Length = 0;
+		Split(DisabledTraitorEquipment, ",", SplitString);
+		for(i = 0; i < SplitString.Length; i++)
+		{
+			if(SplitString[i] != "")
+			{
+				CachedDisabledTraitorEquipment[CachedDisabledTraitorEquipment.Length] = class<Equipment>(DynamicLoadObject(SplitString[i], class'Class'));
+			}
 		}
 	}
 	CacheBuilt = true;
 
-	// iterate through all of the cached disabled equipment
-	for(i = 0; i < CachedDisabledEquipment.Length; i++)
+	// iterate through all of the cached disabled equipment for the active role
+	if(bIsTraitor)
 	{
-		if(CachedDisabledEquipment[i] == EquipmentClass)
+		for(i = 0; i < CachedDisabledTraitorEquipment.Length; i++)
 		{
-			return true;
+			if(CachedDisabledTraitorEquipment[i] == EquipmentClass)
+			{
+				return true;
+			}
+		}
+	}
+	else
+	{
+		for(i = 0; i < CachedDisabledEquipment.Length; i++)
+		{
+			if(CachedDisabledEquipment[i] == EquipmentClass)
+			{
+				return true;
+			}
 		}
 	}
 
