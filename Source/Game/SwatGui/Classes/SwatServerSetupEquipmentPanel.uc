@@ -313,7 +313,19 @@ function LoadServerSettings(bool bReadOnly)
 	{	// This might cause issues if the menu gets loaded by someone who doesn't have the loadout in question...just leaving this alone for now
 		Settings = ServerSettings(PlayerOwner().Level.PendingServerSettings);
 		LessLethalLoadoutName = class'SwatGame.SwatAdmin'.default.LessLethalLoadoutName;
-		if(Settings != None)
+
+		SGRI = SwatGameReplicationInfo(PlayerOwner().GameReplicationInfo);
+		if(PlayerOwner().Level.NetMode == NM_Client && SGRI != None && SGRI.HasSyncedPendingDisabledEquipment())
+		{
+			OfficerList = SGRI.GetSyncedPendingDisabledEquipment();
+			TraitorList = SGRI.GetSyncedPendingDisabledTraitorEquipment();
+		}
+		else if(PlayerOwner().Level.NetMode == NM_Client)
+		{
+			OfficerList = "";
+			TraitorList = "";
+		}
+		else if(Settings != None)
 		{
 			OfficerList = Settings.DisabledEquipment;
 			TraitorList = Settings.DisabledTraitorEquipment;

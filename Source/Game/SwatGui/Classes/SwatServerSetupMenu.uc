@@ -294,11 +294,16 @@ event HandleParameters(string Param1, string Param2, optional int param3)
 function SaveServerSettings()
 {
     local ServerSettings Settings;
+    local SwatPlayerController SPC;
+    local string OfficerClasses;
+    local string TraitorClasses;
+    local string InlineOfficerClasses;
 
     //
     // Save to the pending server settings
     //
     Settings = ServerSettings(PlayerOwner().Level.PendingServerSettings);
+    SPC = SwatPlayerController(PlayerOwner());
 
 	QuickSetupPanel.SaveServerSettings();
 	AdvancedSetupPanel.SaveServerSettings();
@@ -306,13 +311,17 @@ function SaveServerSettings()
 	AdminPanel.SaveServerSettings();
 	VotingPanel.SaveServerSettings();
 
+    OfficerClasses = EquipmentPanel.GetDisabledEquipmentClasses();
+    TraitorClasses = EquipmentPanel.GetDisabledTraitorEquipmentClasses();
+    if (Len(OfficerClasses) <= 180)
+        InlineOfficerClasses = OfficerClasses;
+    else
+        InlineOfficerClasses = "";
+
     //
     // Set all server settings
     //
-    SwatPlayerController(PlayerOwner()).ServerSetTraitorDisabledEquipment( Settings,
-                                EquipmentPanel.GetDisabledTraitorEquipmentClasses(),
-                                false );
-    SwatPlayerController(PlayerOwner()).ServerSetSettings( Settings,
+    SPC.ServerSetSettings( Settings,
                                 EMPMode.MPM_COOP,
                                 QuickSetupPanel.SelectedIndex,
                                 QuickSetupPanel.MyRoundsBox.Value,
@@ -327,17 +336,20 @@ function SaveServerSettings()
                                 QuickSetupPanel.MyNoRespawnButton.bChecked,
                                 QuickSetupPanel.MyQuickResetBox.bChecked,
                                 AdvancedSetupPanel.MyFriendlyFireSlider.GetValue(),
-                                EquipmentPanel.GetDisabledEquipmentClasses(),
+                                InlineOfficerClasses,
 								-1^0,
 								AdvancedSetupPanel.MyAdditionalRespawnTimeBox.Value,
 								!AdvancedSetupPanel.MyEnableLeadersCheck.bChecked,
 								!AdvancedSetupPanel.MyEnableKillMessagesCheck.bChecked,
 								AdvancedSetupPanel.MyEnableSnipers.bChecked);
-	SwatPlayerController(PlayerOwner()).ServerSetQMMSettings(Settings,
+	SPC.ServerSetQMMSettings(Settings,
 		None,
 		None,
 		false,
 		0);
+    if (Len(OfficerClasses) > 180)
+        SPC.SendDisabledEquipmentToServer(Settings, OfficerClasses, false, true);
+    SPC.SendDisabledEquipmentToServer(Settings, TraitorClasses, true, true);
     GC.SaveConfig();
 }
 

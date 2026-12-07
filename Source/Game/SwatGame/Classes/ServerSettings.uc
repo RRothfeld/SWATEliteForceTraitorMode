@@ -7,6 +7,8 @@ import enum EMPMode from Engine.Repo;
 import enum AdminPermissions from SwatAdmin;
 
 const MAX_MAPS = 40;
+const MAX_DISABLED_EQUIPMENT_CHUNKS = 20;
+const DISABLED_EQUIPMENT_CHUNK_SIZE = 200;
 var(ServerSettings) config String         Maps[MAX_MAPS];
 var(ServerSettings) config int            NumMaps;
 
@@ -27,6 +29,8 @@ var(ServerSettings) config bool           bQuickRoundReset "If true, the server 
 var(ServerSettings) config float          FriendlyFireAmount "The damage modifier for friendly fire [0...1]";
 var(ServerSettings) config string         DisabledEquipment "Equipment that is disabled on the server";
 var(ServerSettings) config string         DisabledTraitorEquipment "Equipment that is disabled on the server for traitors";
+var(ServerSettings) config string         DisabledEquipmentChunks[MAX_DISABLED_EQUIPMENT_CHUNKS];
+var(ServerSettings) config string         DisabledTraitorEquipmentChunks[MAX_DISABLED_EQUIPMENT_CHUNKS];
 var(ServerSettings) config float          CampaignCOOP "Contains Campaign CO-OP settings (bitpacked)";
 var(ServerSettings) config int            AdditionalRespawnTime "Time (in seconds) added to the delay time between respawn waves.";
 var(ServerSettings) config bool           bNoLeaders "If true, new 'leader' functionality in SWAT 4 expansion is disabled.";
@@ -69,7 +73,7 @@ replication
 		GameType, Maps, NumMaps, MapIndex, NumRounds,
         MaxPlayers, RoundNumber, bUseRoundStartTimer, PostGameTimeLimit,
         bUseRoundEndTimer, MPMissionReadyTime, bShowTeammateNames, Unused, bAllowReferendums, bNoRespawn,
-        bQuickRoundReset, FriendlyFireAmount, DisabledEquipment, DisabledTraitorEquipment,
+        bQuickRoundReset, FriendlyFireAmount,
         ServerName, Password, bPassworded, bLAN, AdditionalRespawnTime, CampaignCOOP,
 		bNoLeaders, bNoKillMessages, bEnableSnipers,
 		bIsQMM, QMMUseCustomBriefing, QMMCustomBriefing, QMMScenario;
@@ -83,6 +87,7 @@ function PreBeginPlay()
 {
     Super.PreBeginPlay();
 
+    LoadDisabledEquipmentFromChunks();
     LoadMapListForGameType();
 
 	if (ServerName == "")
@@ -161,7 +166,114 @@ function SetQMMSettings(CustomScenario NewScenario, CustomScenarioPack Pack, boo
 
 	log("SetQMMSettings: New DisabledEquipment is '"$DisabledEquipment$"'");
 	log("SetQMMSettings: New bIsQMM is "$bIsQMM);
+	CacheBuilt = false;
+	SyncChunksFromStrings();
 	SaveConfig();
+	SyncDisabledEquipmentToGRI();
+}
+
+static function SplitEquipmentListToChunks(string Source, out array<string> OutChunks)
+{
+	local array<string> RawTokens;
+	local array<string> CleanTokens;
+	local string CurrentChunk;
+	local string Token;
+	local int i;
+
+	OutChunks.Length = 0;
+	if (Source == "")
+		return;
+
+	Split(Source, ",", RawTokens);
+	for (i = 0; i < RawTokens.Length; ++i)
+	{
+		if (RawTokens[i] != "")
+			CleanTokens[CleanTokens.Length] = RawTokens[i];
+	}
+
+	for (i = 0; i < CleanTokens.Length; ++i)
+	{
+		Token = CleanTokens[i];
+		if (i < CleanTokens.Length - 1)
+			Token = Token $ ",";
+
+		if (CurrentChunk != "" && Len(CurrentChunk) + Len(Token) > DISABLED_EQUIPMENT_CHUNK_SIZE)
+		{
+			if (OutChunks.Length < MAX_DISABLED_EQUIPMENT_CHUNKS)
+				OutChunks[OutChunks.Length] = CurrentChunk;
+			CurrentChunk = "";
+		}
+
+		CurrentChunk = CurrentChunk $ Token;
+	}
+
+	if (CurrentChunk != "" && OutChunks.Length < MAX_DISABLED_EQUIPMENT_CHUNKS)
+		OutChunks[OutChunks.Length] = CurrentChunk;
+}
+
+private function LoadDisabledEquipmentFromChunks()
+{
+	local string Rebuilt;
+	local int i;
+
+	Rebuilt = "";
+	for (i = 0; i < MAX_DISABLED_EQUIPMENT_CHUNKS; ++i)
+	{
+		if (DisabledEquipmentChunks[i] != "")
+			Rebuilt = Rebuilt $ DisabledEquipmentChunks[i];
+	}
+	if (Rebuilt != "")
+		DisabledEquipment = Rebuilt;
+
+	Rebuilt = "";
+	for (i = 0; i < MAX_DISABLED_EQUIPMENT_CHUNKS; ++i)
+	{
+		if (DisabledTraitorEquipmentChunks[i] != "")
+			Rebuilt = Rebuilt $ DisabledTraitorEquipmentChunks[i];
+	}
+	if (Rebuilt != "")
+		DisabledTraitorEquipment = Rebuilt;
+}
+
+private function SyncChunksFromStrings()
+{
+	local array<string> Chunks;
+	local int i;
+
+	SplitEquipmentListToChunks(DisabledEquipment, Chunks);
+	for (i = 0; i < MAX_DISABLED_EQUIPMENT_CHUNKS; ++i)
+	{
+		if (i < Chunks.Length)
+			DisabledEquipmentChunks[i] = Chunks[i];
+		else
+			DisabledEquipmentChunks[i] = "";
+	}
+
+	SplitEquipmentListToChunks(DisabledTraitorEquipment, Chunks);
+	for (i = 0; i < MAX_DISABLED_EQUIPMENT_CHUNKS; ++i)
+	{
+		if (i < Chunks.Length)
+			DisabledTraitorEquipmentChunks[i] = Chunks[i];
+		else
+			DisabledTraitorEquipmentChunks[i] = "";
+	}
+}
+
+private function SyncDisabledEquipmentToGRI()
+{
+	local SwatGameReplicationInfo SGRI;
+
+	if(Role != ROLE_Authority || Level.Game == None)
+		return;
+
+	SGRI = SwatGameReplicationInfo(Level.Game.GameReplicationInfo);
+	if(SGRI == None)
+		return;
+
+	if(self == Level.CurrentServerSettings)
+		SGRI.SetSyncedDisabledEquipment(DisabledEquipment, DisabledTraitorEquipment);
+	else if(self == Level.PendingServerSettings)
+		SGRI.SetSyncedPendingDisabledEquipment(DisabledEquipment, DisabledTraitorEquipment);
 }
 
 function SetTraitorDisabledEquipment(PlayerController PC, string newDisabledTraitorEquipment, optional bool bSaveConfig)
@@ -174,11 +286,72 @@ function SetTraitorDisabledEquipment(PlayerController PC, string newDisabledTrai
 
 	DisabledTraitorEquipment = newDisabledTraitorEquipment;
 	CacheBuilt = false;
+	SyncChunksFromStrings();
 
 	if(bSaveConfig)
 	{
 		SaveConfig();
 	}
+
+	SyncDisabledEquipmentToGRI();
+}
+
+private function FinalizeDisabledEquipmentUpdate(bool bSaveConfig)
+{
+	SyncChunksFromStrings();
+	if(bSaveConfig)
+		SaveConfig();
+	SyncDisabledEquipmentToGRI();
+}
+
+private function AppendToEquipmentList(out string TargetList, string Chunk)
+{
+	if(Chunk == "")
+		return;
+	if(Len(TargetList) + Len(Chunk) > 4500)
+		return;
+
+	if(TargetList != "" && Right(TargetList, 1) != "," && Left(Chunk, 1) != ",")
+		TargetList = TargetList $ ",";
+	TargetList = TargetList $ Chunk;
+}
+
+function ClearDisabledEquipment(PlayerController PC, bool bTraitor, optional bool bFinalize, optional bool bSaveConfig)
+{
+	if(Level.Game.IsA('SwatGameInfo') && PC != None &&
+		!SwatGameInfo(Level.Game).Admin.ActionAllowed(PC, AdminPermissions.Permission_ChangeSettings))
+	{
+		return;
+	}
+
+	if(bTraitor)
+		DisabledTraitorEquipment = "";
+	else
+		DisabledEquipment = "";
+
+	CacheBuilt = false;
+
+	if(bFinalize)
+		FinalizeDisabledEquipmentUpdate(bSaveConfig);
+}
+
+function AppendDisabledEquipmentChunk(PlayerController PC, string Chunk, bool bTraitor, optional bool bFinalize, optional bool bSaveConfig)
+{
+	if(Level.Game.IsA('SwatGameInfo') && PC != None &&
+		!SwatGameInfo(Level.Game).Admin.ActionAllowed(PC, AdminPermissions.Permission_ChangeSettings))
+	{
+		return;
+	}
+
+	if(bTraitor)
+		AppendToEquipmentList(DisabledTraitorEquipment, Chunk);
+	else
+		AppendToEquipmentList(DisabledEquipment, Chunk);
+
+	CacheBuilt = false;
+
+	if(bFinalize)
+		FinalizeDisabledEquipmentUpdate(bSaveConfig);
 }
 
 function SetServerSettingsNoConfigSave(PlayerController PC,
@@ -219,6 +392,7 @@ function SetServerSettingsNoConfigSave(PlayerController PC,
     FriendlyFireAmount = newFriendlyFireAmount;
     DisabledEquipment = newDisabledEquipment;
     CacheBuilt = false;
+	SyncChunksFromStrings();
 	CampaignCOOP = newCampaignCOOP;
 	AdditionalRespawnTime = newAdditionalRespawnTime;
 	bNoLeaders = newbNoLeaders;
@@ -226,6 +400,7 @@ function SetServerSettingsNoConfigSave(PlayerController PC,
 	bEnableSnipers = newbEnableSnipers;
 
     RoundNumber=0;
+	SyncDisabledEquipmentToGRI();
 }
 
 function SetServerSettings( PlayerController PC,

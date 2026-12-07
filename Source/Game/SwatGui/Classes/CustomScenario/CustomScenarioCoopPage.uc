@@ -135,6 +135,11 @@ function PlayScenario( string ScenarioName, string PackName )
 	local CustomScenario CustomScen;
 	local ServerSettings CurrentSettings;
 	local ServerSettings PendingSettings;
+	local SwatPlayerController SPC;
+	local SwatGameReplicationInfo SGRI;
+	local string OfficerClasses;
+	local string TraitorClasses;
+	local string InlineOfficerClasses;
 
     //reset the current pack
     SetCustomScenarioPack( PackName );
@@ -150,18 +155,32 @@ function PlayScenario( string ScenarioName, string PackName )
 
 	// Modify the server settings to restart as a coop server
 	PendingSettings = ServerSettings(PlayerOwner().Level.PendingServerSettings);
+	SPC = SwatPlayerController(PlayerOwner());
 
 	// Set the map list to contain only the custom scenario map
-	SwatPlayerController(PlayerOwner()).ServerClearMaps(PendingSettings);
-	SwatPlayerController(PlayerOwner()).ServerAddMap(PendingSettings, String(CustomScen.LevelLabel));
+	SPC.ServerClearMaps(PendingSettings);
+	SPC.ServerAddMap(PendingSettings, String(CustomScen.LevelLabel));
 
 	// Set the rest of the server settings to the current settings except set the game type to coop, the map index to 0, and the pre game time
 	CurrentSettings = ServerSettings(PlayerOwner().Level.CurrentServerSettings);
-	SwatPlayerController(PlayerOwner()).ServerSetTraitorDisabledEquipment(
-		PendingSettings,
-		CurrentSettings.DisabledTraitorEquipment,
-		false );
-	SwatPlayerController(PlayerOwner()).ServerSetSettings(
+	SGRI = SwatGameReplicationInfo(PlayerOwner().GameReplicationInfo);
+	if (SGRI != None && SGRI.HasSyncedDisabledEquipment())
+	{
+		OfficerClasses = SGRI.GetSyncedDisabledEquipment();
+		TraitorClasses = SGRI.GetSyncedDisabledTraitorEquipment();
+	}
+	else if (CurrentSettings != None)
+	{
+		OfficerClasses = CurrentSettings.DisabledEquipment;
+		TraitorClasses = CurrentSettings.DisabledTraitorEquipment;
+	}
+
+	if (Len(OfficerClasses) <= 180)
+		InlineOfficerClasses = OfficerClasses;
+	else
+		InlineOfficerClasses = "";
+
+	SPC.ServerSetSettings(
 		PendingSettings,
         MPM_COOP,
         0,
@@ -177,18 +196,21 @@ function PlayScenario( string ScenarioName, string PackName )
         CurrentSettings.bNoRespawn,
         CurrentSettings.bQuickRoundReset,
         CurrentSettings.FriendlyFireAmount,
-        CurrentSettings.DisabledEquipment,
+        InlineOfficerClasses,
 				CurrentSettings.CampaignCOOP,
 		CurrentSettings.AdditionalRespawnTime,
 		CurrentSettings.bNoLeaders,
 		CurrentSettings.bNoKillMessages,
 		CurrentSettings.bEnableSnipers );
+	if (Len(OfficerClasses) > 180)
+		SPC.SendDisabledEquipmentToServer(PendingSettings, OfficerClasses, false, false);
+	SPC.SendDisabledEquipmentToServer(PendingSettings, TraitorClasses, true, false);
 
 	// Set the server settings to dirty
-	SwatPlayerController(PlayerOwner()).ServerSetDirty(PendingSettings);
+	SPC.ServerSetDirty(PendingSettings);
 
 	// Restart the server
-	SwatPlayerController(PlayerOwner()).ServerCoopQMMRestart();
+	SPC.ServerCoopQMMRestart();
 }
 
 protected function bool HandleKeyEventFirstCrack( out byte Key, out byte State, float delta )

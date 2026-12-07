@@ -55,6 +55,9 @@ const DISABLED_EQUIP_CHUNK_SIZE = 200;
 var private string SyncedDisabledEquipmentChunks[MAX_DISABLED_EQUIP_CHUNKS];
 var private string SyncedDisabledTraitorEquipmentChunks[MAX_DISABLED_EQUIP_CHUNKS];
 var private byte DisabledEquipmentSyncVersion;
+var private string SyncedPendingDisabledEquipmentChunks[MAX_DISABLED_EQUIP_CHUNKS];
+var private string SyncedPendingDisabledTraitorEquipmentChunks[MAX_DISABLED_EQUIP_CHUNKS];
+var private byte PendingDisabledEquipmentSyncVersion;
 
 var private array<class> CachedSyncedDisabledEquipment;
 var private array<class> CachedSyncedDisabledTraitorEquipment;
@@ -89,7 +92,8 @@ replication
         ObjectiveHidden, ObjectiveNames, ObjectiveStatus, ProcedureCalculations, ProcedureValue,
         RoundTime, SpecialTime, TimedObjectiveIndex, bWaitingForPlayers,
 		RefMgr, PlayerWithItem, TraitorWedgedWedges,
-		SyncedDisabledEquipmentChunks, SyncedDisabledTraitorEquipmentChunks, DisabledEquipmentSyncVersion;
+		SyncedDisabledEquipmentChunks, SyncedDisabledTraitorEquipmentChunks, DisabledEquipmentSyncVersion,
+		SyncedPendingDisabledEquipmentChunks, SyncedPendingDisabledTraitorEquipmentChunks, PendingDisabledEquipmentSyncVersion;
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -623,9 +627,43 @@ function SetSyncedDisabledEquipment(string NewDisabledEquipment, string NewDisab
 		DisabledEquipmentSyncVersion++;
 }
 
+function SetSyncedPendingDisabledEquipment(string NewDisabledEquipment, string NewDisabledTraitorEquipment)
+{
+	local array<string> Chunks;
+	local int i;
+
+	SplitStringToChunks(NewDisabledEquipment, Chunks);
+	for (i = 0; i < MAX_DISABLED_EQUIP_CHUNKS; ++i)
+	{
+		if (i < Chunks.Length)
+			SyncedPendingDisabledEquipmentChunks[i] = Chunks[i];
+		else
+			SyncedPendingDisabledEquipmentChunks[i] = "";
+	}
+
+	SplitStringToChunks(NewDisabledTraitorEquipment, Chunks);
+	for (i = 0; i < MAX_DISABLED_EQUIP_CHUNKS; ++i)
+	{
+		if (i < Chunks.Length)
+			SyncedPendingDisabledTraitorEquipmentChunks[i] = Chunks[i];
+		else
+			SyncedPendingDisabledTraitorEquipmentChunks[i] = "";
+	}
+
+	if (PendingDisabledEquipmentSyncVersion == 255)
+		PendingDisabledEquipmentSyncVersion = 1;
+	else
+		PendingDisabledEquipmentSyncVersion++;
+}
+
 simulated function bool HasSyncedDisabledEquipment()
 {
 	return DisabledEquipmentSyncVersion != 0;
+}
+
+simulated function bool HasSyncedPendingDisabledEquipment()
+{
+	return PendingDisabledEquipmentSyncVersion != 0;
 }
 
 simulated function string GetSyncedDisabledEquipment()
@@ -651,6 +689,34 @@ simulated function string GetSyncedDisabledTraitorEquipment()
 	{
 		if (SyncedDisabledTraitorEquipmentChunks[i] != "")
 			Result = Result $ SyncedDisabledTraitorEquipmentChunks[i];
+	}
+
+	return Result;
+}
+
+simulated function string GetSyncedPendingDisabledEquipment()
+{
+	local int i;
+	local string Result;
+
+	for (i = 0; i < MAX_DISABLED_EQUIP_CHUNKS; ++i)
+	{
+		if (SyncedPendingDisabledEquipmentChunks[i] != "")
+			Result = Result $ SyncedPendingDisabledEquipmentChunks[i];
+	}
+
+	return Result;
+}
+
+simulated function string GetSyncedPendingDisabledTraitorEquipment()
+{
+	local int i;
+	local string Result;
+
+	for (i = 0; i < MAX_DISABLED_EQUIP_CHUNKS; ++i)
+	{
+		if (SyncedPendingDisabledTraitorEquipmentChunks[i] != "")
+			Result = Result $ SyncedPendingDisabledTraitorEquipmentChunks[i];
 	}
 
 	return Result;

@@ -630,13 +630,23 @@ function SetupNameDisplay()
 function SetupDisabledEquipment()
 {
 	local SwatGameReplicationInfo SGRI;
-	local ServerSettings Settings;
+	local ServerSettings CurrentSettings;
+	local ServerSettings PendingSettings;
 
 	SGRI = SwatGameReplicationInfo(GameReplicationInfo);
-	Settings = ServerSettings(Level.CurrentServerSettings);
-	if (SGRI != None && Settings != None)
+	if (SGRI == None)
+		return;
+
+	CurrentSettings = ServerSettings(Level.CurrentServerSettings);
+	if (CurrentSettings != None)
 	{
-		SGRI.SetSyncedDisabledEquipment(Settings.DisabledEquipment, Settings.DisabledTraitorEquipment);
+		SGRI.SetSyncedDisabledEquipment(CurrentSettings.DisabledEquipment, CurrentSettings.DisabledTraitorEquipment);
+	}
+
+	PendingSettings = ServerSettings(Level.PendingServerSettings);
+	if (PendingSettings != None)
+	{
+		SGRI.SetSyncedPendingDisabledEquipment(PendingSettings.DisabledEquipment, PendingSettings.DisabledTraitorEquipment);
 	}
 }
 

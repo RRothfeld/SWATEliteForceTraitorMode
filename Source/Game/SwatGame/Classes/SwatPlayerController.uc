@@ -26,7 +26,7 @@ var int VOIPIgnoreStaticArray[MAX_PLAYERS];	//list of PlayerIDs ignored by this 
 replication
 {
     reliable if( Role<ROLE_Authority )
-        ServerSetSettings, ServerSetSettingsNoConfigSave, ServerSetTraitorDisabledEquipment, ServerSetAdminSettings, ServerSetQMMSettings, ServerSetDirty, ServerAddMap, ServerClearMaps, ServerQuickRestart, ServerCoopQMMRestart, ServerUpdateCampaignProgression;
+        ServerSetSettings, ServerSetSettingsNoConfigSave, ServerSetTraitorDisabledEquipment, ServerClearDisabledEquipment, ServerAppendDisabledEquipmentChunk, ServerSetAdminSettings, ServerSetQMMSettings, ServerSetDirty, ServerAddMap, ServerClearMaps, ServerQuickRestart, ServerCoopQMMRestart, ServerUpdateCampaignProgression;
 
     // replicated functions sent to server by owning client
     reliable if( Role < ROLE_Authority )
@@ -556,6 +556,46 @@ function ServerUpdateCampaignProgression(ServerSettings Settings, int CampaignPa
 function ServerSetTraitorDisabledEquipment( ServerSettings Settings, string newDisabledTraitorEquipment, optional bool bSaveConfig )
 {
 	Settings.SetTraitorDisabledEquipment( self, newDisabledTraitorEquipment, bSaveConfig );
+}
+
+function ServerClearDisabledEquipment( ServerSettings Settings, bool bTraitor, optional bool bFinalize, optional bool bSaveConfig )
+{
+	Settings.ClearDisabledEquipment( self, bTraitor, bFinalize, bSaveConfig );
+}
+
+function ServerAppendDisabledEquipmentChunk( ServerSettings Settings, string Chunk, bool bTraitor, optional bool bFinalize, optional bool bSaveConfig )
+{
+	Settings.AppendDisabledEquipmentChunk( self, Chunk, bTraitor, bFinalize, bSaveConfig );
+}
+
+simulated function SendDisabledEquipmentToServer( ServerSettings Settings, string ClassList, bool bTraitor, optional bool bSaveConfig )
+{
+	local array<string> Chunks;
+	local int i;
+	local bool bIsLast;
+
+	if (Settings == None)
+		return;
+
+	if (bTraitor && Len(ClassList) <= 200)
+	{
+		ServerSetTraitorDisabledEquipment(Settings, ClassList, bSaveConfig);
+		return;
+	}
+
+	class'ServerSettings'.static.SplitEquipmentListToChunks(ClassList, Chunks);
+	if (Chunks.Length == 0)
+	{
+		ServerClearDisabledEquipment(Settings, bTraitor, true, bSaveConfig);
+		return;
+	}
+
+	ServerClearDisabledEquipment(Settings, bTraitor, false, false);
+	for (i = 0; i < Chunks.Length; ++i)
+	{
+		bIsLast = (i == Chunks.Length - 1);
+		ServerAppendDisabledEquipmentChunk(Settings, Chunks[i], bTraitor, bIsLast, bIsLast && bSaveConfig);
+	}
 }
 
 function ServerSetSettingsNoConfigSave(ServerSettings Settings,
