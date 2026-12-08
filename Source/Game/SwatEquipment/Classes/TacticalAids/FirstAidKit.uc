@@ -124,5 +124,5 @@ defaultproperties
 {
 	Slot=Slot_AmmoBandolier
 	UnavailableAfterUsed=true
-	QualifyTime=15.0
+	QualifyTime=10.0
 }
