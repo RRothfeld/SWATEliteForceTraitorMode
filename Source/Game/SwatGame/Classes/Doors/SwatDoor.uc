@@ -763,7 +763,7 @@ simulated function OnUnlocked()
             if ( current != None )
             {
                 CurrentNetPlayer = NetPlayer(current.SwatPlayer);
-                if ( current != theLocalPlayerController )
+                if ( current != theLocalPlayerController && CurrentNetPlayer != None )
                 {
 					if (Level.GetEngine().EnableDevTools)
 						mplog( "...on server: calling OnDoorUnlocked() on "$CurrentNetPlayer );
@@ -832,6 +832,49 @@ simulated function OnDoorLockedByOperator() {
 	LockedKnowledge[0] = 1;
 	LockedKnowledge[1] = 1;
 	LockedKnowledge[2] = 1;
+}
+
+// Controlled Co-op suspects have keys to lock and unlock closed doors (not wedged or broken)
+simulated function ToggleSuspectDoorLock(SwatGamePlayerController Caller)
+{
+	if (IsClosing() || IsOpening() || IsEmptyDoorWay() || IsOpen() || IsWedged())
+	{
+		return;
+	}
+
+	if (!bCanBeLocked || IsBroken())
+	{
+		if (Caller != None)
+		{
+			Caller.DoorCannotBeLocked();
+		}
+		return;
+	}
+
+	if (bIsLocked)
+	{
+		OnUnlocked();
+		if (Caller != None)
+		{
+			Caller.DoorIsNotLocked();
+		}
+	}
+	else
+	{
+		bIsLocked = true;
+		bLockedBySwat = false;
+		BroadcastEffectEvent('Unlocked');
+
+		// Suspects know it's locked; SWAT officers do not know until they try it
+		LockedKnowledge[0] = 0;
+		LockedKnowledge[1] = 1;
+		LockedKnowledge[2] = 0;
+
+		if (Caller != None)
+		{
+			Caller.DoorIsLocked();
+		}
+	}
 }
 
 simulated function bool KnowsDoorIsLocked( int TeamNumber )
@@ -1498,7 +1541,7 @@ simulated state Opening extends Moving
     {
 		NotifyRegistrantsDoorOpening();
 
-        if ( IsBoobyTrapped() && !GetLastInteractor().IsA('SwatEnemy') && !GetLastInteractor().IsA('SwatHostage') )
+        if ( IsBoobyTrapped() && !GetLastInteractor().IsA('SwatEnemy') && !GetLastInteractor().IsA('SwatHostage') && !GetLastInteractor().IsA('NetPlayerCoopSuspects') )
         {
             assert(BoobyTrap != None);
             BoobyTrap.OnTriggeredByDoor(GetLastInteractor());

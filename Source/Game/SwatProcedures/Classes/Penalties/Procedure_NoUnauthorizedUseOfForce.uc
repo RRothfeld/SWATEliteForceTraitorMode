@@ -55,7 +55,7 @@ function OnPawnIncapacitated(Pawn Pawn, Actor Incapacitator, bool WasAThreat)
         return; //the force was authorized
     }
 
-    if( !Incapacitator.IsA('SwatPlayer') && Pawn(Incapacitator).GetActiveItem().GetSlot() != Slot_Detonator && !Incapacitator.IsA('SniperPawn'))
+    if( ((!Incapacitator.IsA('SwatPlayer') || Incapacitator.IsA('NetPlayerCoopSuspects')) && Pawn(Incapacitator).GetActiveItem().GetSlot() != Slot_Detonator && !Incapacitator.IsA('SniperPawn')) )
     {
         if (GetGame().DebugLeadership)
             log("[LEADERSHIP] "$class.name

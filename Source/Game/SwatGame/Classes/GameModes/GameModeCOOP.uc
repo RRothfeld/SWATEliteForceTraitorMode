@@ -4,12 +4,19 @@ var private bool bMissionCompleted;
 var private bool bTeamsLocked;
 var private array<SwatGamePlayerController> PlayersTeamLocked;
 
+// Suspect Mode configuration & tracking
+var config float SuspectRespawnTime;
+var private array<SwatEnemy> ControlledEnemies;
+var private array<SwatGamePlayerController> ControllingPlayers;
+
 function OnMissionEnded()
 {
     Super.OnMissionEnded();
     SGI.gameEvents.MissionFailed.UnRegister(self);
     SGI.gameEvents.MissionCompleted.UnRegister(self);
     SGI.gameEvents.PlayerDied.UnRegister(self);
+    ControlledEnemies.Remove(0, ControlledEnemies.Length);
+    ControllingPlayers.Remove(0, ControllingPlayers.Length);
 }
 
 function OnMissionCompleted()
@@ -107,12 +114,12 @@ function PlayerJoinedTeam( SwatGamePlayerController Player, NetTeam OldTeam, Net
 		SwatPlayerReplicationInfo(Player.PlayerReplicationInfo).IsLeader = false;
 	}
 
-	// if player's old team has no leader, then reselect leader
-	if (GetLeader(OldTeam) == None)
+	// if player's old team has no leader, then reselect leader (officers only, not Suspects)
+	if (OldTeam != None && OldTeam.GetTeamNumber() != 1 && GetLeader(OldTeam) == None)
 		SelectLeader(OldTeam);
 
-	// if player's new team has no leader, then reselect leader
-	if (GetLeader(CurrentTeam) == None)
+	// if player's new team has no leader, then reselect leader (officers only, not Suspects)
+	if (CurrentTeam != None && CurrentTeam.GetTeamNumber() != 1 && GetLeader(CurrentTeam) == None)
 		SelectLeader(CurrentTeam);
 }
 
@@ -321,9 +328,15 @@ function SwitchTeamErrorState CanSwitchTeams(TeamInfo NewTeam, SwatGamePlayerCon
 	}
 	if(Settings.bForceTeamBalance)
 	{
-		if(Player.PlayerReplicationInfo.Team.Size < NewTeam.Size)
+		// Only enforce Blue/Red balance between officer elements; Suspect is opt-in
+		if(NetTeam(NewTeam) != None && NetTeam(NewTeam).GetTeamNumber() != 1
+			&& NetTeam(Player.PlayerReplicationInfo.Team) != None
+			&& NetTeam(Player.PlayerReplicationInfo.Team).GetTeamNumber() != 1)
 		{
-			return SwitchTeamErrorState.TeamSwitch_TeamsBalance;
+			if(Player.PlayerReplicationInfo.Team.Size < NewTeam.Size)
+			{
+				return SwitchTeamErrorState.TeamSwitch_TeamsBalance;
+			}
 		}
 	}
 
@@ -388,6 +401,181 @@ function OnPlayerDied( PlayerController player, Controller killer )
 {
 	Super.OnPlayerDied(player, killer);
 
-	if (SwatPlayerReplicationInfo(player.PlayerReplicationInfo).IsLeader)
+	if (player != None && player.PlayerReplicationInfo != None
+		&& NetTeam(player.PlayerReplicationInfo.Team) != None
+		&& NetTeam(player.PlayerReplicationInfo.Team).GetTeamNumber() != 1
+		&& SwatPlayerReplicationInfo(player.PlayerReplicationInfo).IsLeader)
+	{
 		SelectLeader(NetTeam(player.PlayerReplicationInfo.Team));
+	}
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// Suspect Mode helpers
+
+static function bool IsSuspectTeam(TeamInfo Team)
+{
+	return (NetTeam(Team) != None && NetTeam(Team).GetTeamNumber() == 1);
+}
+
+static function bool IsSuspectController(Controller C)
+{
+	return (C != None && C.PlayerReplicationInfo != None && IsSuspectTeam(C.PlayerReplicationInfo.Team));
+}
+
+function float GetSuspectRespawnTime()
+{
+	if (SuspectRespawnTime > 0.0)
+	{
+		return SuspectRespawnTime;
+	}
+	return 30.0;
+}
+
+function bool IsEnemyControlled(SwatEnemy Enemy)
+{
+	local int i;
+
+	if (Enemy == None)
+	{
+		return false;
+	}
+
+	for (i = 0; i < ControlledEnemies.Length; ++i)
+	{
+		if (ControlledEnemies[i] == Enemy)
+		{
+			return true;
+		}
+	}
+
+	return false;
+}
+
+function RegisterControlledSuspect(SwatEnemy Enemy, SwatGamePlayerController PC)
+{
+	local int i;
+
+	if (Enemy == None)
+	{
+		return;
+	}
+
+	for (i = 0; i < ControlledEnemies.Length; ++i)
+	{
+		if (ControlledEnemies[i] == Enemy)
+		{
+			ControllingPlayers[i] = PC;
+			return;
+		}
+	}
+
+	ControlledEnemies[ControlledEnemies.Length] = Enemy;
+	ControllingPlayers[ControllingPlayers.Length] = PC;
+}
+
+function UnregisterControlledSuspect(SwatEnemy Enemy)
+{
+	local int i;
+
+	if (Enemy == None)
+	{
+		return;
+	}
+
+	for (i = ControlledEnemies.Length - 1; i >= 0; --i)
+	{
+		if (ControlledEnemies[i] == Enemy || ControlledEnemies[i] == None)
+		{
+			ControlledEnemies.Remove(i, 1);
+			if (i < ControllingPlayers.Length)
+			{
+				ControllingPlayers.Remove(i, 1);
+			}
+		}
+	}
+}
+
+function bool HasEligibleGun(SwatEnemy Enemy)
+{
+	local HandheldEquipment Primary;
+	local HandheldEquipment Backup;
+
+	if (Enemy == None)
+	{
+		return false;
+	}
+
+	Primary = Enemy.GetPrimaryWeapon();
+	if (Primary != None && Primary.IsA('FiredWeapon') && !Primary.IsA('NoWeapon'))
+	{
+		return true;
+	}
+
+	Backup = Enemy.GetBackupWeapon();
+	if (Backup != None && Backup.IsA('FiredWeapon') && !Backup.IsA('NoWeapon'))
+	{
+		return true;
+	}
+
+	return false;
+}
+
+function bool IsEnemyEligibleForTakeover(SwatEnemy Enemy)
+{
+	if (Enemy == None || Enemy.bDeleteMe || Enemy.bHidden)
+	{
+		return false;
+	}
+
+	if (!Enemy.IsConscious() || Enemy.IsIncapacitated() || Enemy.IsArrested() || Enemy.IsBeingArrestedNow() || Enemy.IsCompliant())
+	{
+		return false;
+	}
+
+	if (IsEnemyControlled(Enemy))
+	{
+		return false;
+	}
+
+	return HasEligibleGun(Enemy);
+}
+
+function GetEligibleSuspects(out array<SwatEnemy> OutSuspects)
+{
+	local Pawn PawnIter;
+	local SwatEnemy Enemy;
+
+	OutSuspects.Remove(0, OutSuspects.Length);
+
+	for (PawnIter = Level.pawnList; PawnIter != None; PawnIter = PawnIter.nextPawn)
+	{
+		Enemy = SwatEnemy(PawnIter);
+		if (Enemy != None && IsEnemyEligibleForTakeover(Enemy))
+		{
+			OutSuspects[OutSuspects.Length] = Enemy;
+		}
+	}
+}
+
+function bool HasAnyEligibleSuspects()
+{
+	local Pawn PawnIter;
+	local SwatEnemy Enemy;
+
+	for (PawnIter = Level.pawnList; PawnIter != None; PawnIter = PawnIter.nextPawn)
+	{
+		Enemy = SwatEnemy(PawnIter);
+		if (Enemy != None && IsEnemyEligibleForTakeover(Enemy))
+		{
+			return true;
+		}
+	}
+
+	return false;
+}
+
+defaultproperties
+{
+	SuspectRespawnTime=30.0
 }

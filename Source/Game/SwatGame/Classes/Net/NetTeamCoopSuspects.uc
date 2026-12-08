@@ -11,9 +11,11 @@ simulated function int GetTeamNumber()
 
 defaultproperties
 {
-    TeamName = "Suspects"
-    DefaultPlayerClass = class'NetPlayerCoopSuspects'
-	AIOnly = true
+	TeamIndex = 1
+	TeamName = "Suspects"
+	ColorTag = "ff9900"
+	DefaultPlayerClass = class'NetPlayerCoopSuspects'
+	AIOnly = false
 }
 
 ///////////////////////////////////////////////////////////////////////////////

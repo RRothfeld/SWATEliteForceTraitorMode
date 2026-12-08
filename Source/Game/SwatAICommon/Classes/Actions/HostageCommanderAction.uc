@@ -142,7 +142,7 @@ function OnPawnEncounteredVisionNotification()
 
 	// we don't react to seeing enemies (for now), only officers
 	// we do see them so it affects awareness though
-	if (SeenPawn.IsA('SwatOfficer') || SeenPawn.IsA('SwatPlayer'))
+	if (SeenPawn.IsA('SwatOfficer') || (SeenPawn.IsA('SwatPlayer') && !SeenPawn.IsA('NetPlayerCoopSuspects')))
 	{
 		if (Rescuer == None)
 		{
@@ -288,7 +288,7 @@ function OnHeardNoise()
 	{
 		LastDoorInteractor = ISwatDoor(HeardActor).GetLastInteractor();
 
-		if (LastDoorInteractor.IsA('SwatPlayer') || LastDoorInteractor.IsA('SwatOfficer'))
+		if ((LastDoorInteractor.IsA('SwatPlayer') && !LastDoorInteractor.IsA('NetPlayerCoopSuspects')) || LastDoorInteractor.IsA('SwatOfficer'))
 		{
 			if (HasLineOfSightToDoor(Door(HeardActor)))
 				RotateToFace(LastDoorInteractor, 50);
@@ -362,7 +362,7 @@ private function RotateToFaceNoise(Pawn HeardPawn)
 	// if we aren't rotating or have finished rotating, rotate to face the heard pawn
 	if (m_Pawn.LineOfSightTo(HeardPawn) && ((CurrentRotateTowardRotationGoal == None) || CurrentRotateTowardRotationGoal.hasCompleted()))
 	{
-		if (HeardPawn.IsA('SwatPlayer') || HeardPawn.IsA('SwatOfficer'))
+		if ((HeardPawn.IsA('SwatPlayer') && !HeardPawn.IsA('NetPlayerCoopSuspects')) || HeardPawn.IsA('SwatOfficer'))
 		{
 			RotateToRotation(rotator(HeardPawn.Location - m_Pawn.Location), 50);
 		}

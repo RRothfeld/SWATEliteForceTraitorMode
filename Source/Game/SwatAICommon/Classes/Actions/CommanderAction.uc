@@ -844,6 +844,157 @@ function RemoveNonDeathGoals()
 		CurrentAvoidLocationGoal.Release();
 		CurrentAvoidLocationGoal = None;
 	}
+
+	RemoveReturnToPostGoal();
+}
+
+protected function RemoveReturnToPostGoal()
+{
+	local AI_Goal ReturnGoal;
+
+	if (characterResource() != None)
+	{
+		ReturnGoal = characterResource().findGoalByName("ReturnToPost");
+		if (ReturnGoal != None)
+		{
+			ReturnGoal.unPostGoal(None);
+		}
+	}
+}
+
+// Reversible version of RemoveGoalsToDie() for Suspect Mode player takeover:
+// clears active goals without permanently disabling hearing.
+function PauseNonDeathGoalsForTakeover()
+{
+	if (ScreamTimer != None)
+	{
+		ScreamTimer.timerDelegate = None;
+		ScreamTimer.Destroy();
+		ScreamTimer = None;
+	}
+
+	if (CurrentComplianceGoal != None)
+	{
+		CurrentComplianceGoal.unPostGoal(self);
+		CurrentComplianceGoal.Release();
+		CurrentComplianceGoal = None;
+	}
+
+	if (CurrentRestrainedGoal != None)
+	{
+		CurrentRestrainedGoal.unPostGoal(self);
+		CurrentRestrainedGoal.Release();
+		CurrentRestrainedGoal = None;
+	}
+
+	if (CurrentFlashbangedGoal != None)
+	{
+		CurrentFlashbangedGoal.unPostGoal(self);
+		CurrentFlashbangedGoal.Release();
+		CurrentFlashbangedGoal = None;
+	}
+
+	if (CurrentGassedGoal != None)
+	{
+		CurrentGassedGoal.unPostGoal(self);
+		CurrentGassedGoal.Release();
+		CurrentGassedGoal = None;
+	}
+
+	if (CurrentPepperSprayedGoal != None)
+	{
+		CurrentPepperSprayedGoal.unPostGoal(self);
+		CurrentPepperSprayedGoal.Release();
+		CurrentPepperSprayedGoal = None;
+	}
+
+	if (CurrentStunnedByC2Goal != None)
+	{
+		CurrentStunnedByC2Goal.unPostGoal(self);
+		CurrentStunnedByC2Goal.Release();
+		CurrentStunnedByC2Goal = None;
+	}
+
+	if (CurrentStungGoal != None)
+	{
+		CurrentStungGoal.unPostGoal(self);
+		CurrentStungGoal.Release();
+		CurrentStungGoal = None;
+	}
+
+	if (CurrentPatrolGoal != None)
+	{
+		CurrentPatrolGoal.unPostGoal(self);
+		CurrentPatrolGoal.Release();
+		CurrentPatrolGoal = None;
+	}
+
+	if (CurrentReactToBeingShotGoal != None)
+	{
+		CurrentReactToBeingShotGoal.unPostGoal(self);
+		CurrentReactToBeingShotGoal.Release();
+		CurrentReactToBeingShotGoal = None;
+	}
+
+	if (CurrentTasedGoal != None)
+	{
+		CurrentTasedGoal.unPostGoal(self);
+		CurrentTasedGoal.Release();
+		CurrentTasedGoal = None;
+	}
+
+	if (CurrentMoveToActorGoal != None)
+	{
+		CurrentMoveToActorGoal.unPostGoal(self);
+		CurrentMoveToActorGoal.Release();
+		CurrentMoveToActorGoal = None;
+	}
+
+	if (CurrentRotateTowardActorGoal != None)
+	{
+		CurrentRotateTowardActorGoal.unPostGoal(self);
+		CurrentRotateTowardActorGoal.Release();
+		CurrentRotateTowardActorGoal = None;
+	}
+
+	if (CurrentRotateTowardRotationGoal != None)
+	{
+		CurrentRotateTowardRotationGoal.unPostGoal(self);
+		CurrentRotateTowardRotationGoal.Release();
+		CurrentRotateTowardRotationGoal = None;
+	}
+
+	if (CurrentAimAtTargetGoal != None)
+	{
+		CurrentAimAtTargetGoal.unPostGoal(self);
+		CurrentAimAtTargetGoal.Release();
+		CurrentAimAtTargetGoal = None;
+	}
+
+	if (CurrentAvoidLocationGoal != None)
+	{
+		CurrentAvoidLocationGoal.unPostGoal(self);
+		CurrentAvoidLocationGoal.Release();
+		CurrentAvoidLocationGoal = None;
+	}
+
+	RemoveReturnToPostGoal();
+	RemoveIdleGoal();
+}
+
+function RestoreIdleGoalAfterTakeover()
+{
+	local IdleGoal NewIdleGoal;
+
+	if (CurrentIdleGoal == None && characterResource() != None)
+	{
+		NewIdleGoal = new class'SwatAICommon.IdleGoal'(characterResource());
+		assert(NewIdleGoal != None);
+		NewIdleGoal.postGoal(None);
+
+		CurrentIdleGoal = NewIdleGoal;
+		CurrentIdleGoal.AddRef();
+	}
 }
 
 // we are going to die (not incapacitated), remove all unnecessary goals

@@ -439,12 +439,20 @@ function bool ContextMatches(SwatPlayer Player, Actor Target, PlayerInterfaceCon
 				return false; // PvP FIXME
 				break;
 			case 'CuffsOnPlayer':
+				if (Target != None && Target.IsA('NetPlayerCoopSuspects') && Player != None && !Player.IsA('NetPlayerCoopSuspects'))
+				{
+					return true;
+				}
 				return false; // PvP FIXME
 				break;
 			case 'ToolkitOnArrestedVIP':
 				return false; // PvP FIXME
 				break;
 			case 'ArrestablePlayer':
+				if (Target != None && Target.IsA('NetPlayerCoopSuspects') && Player != None && !Player.IsA('NetPlayerCoopSuspects'))
+				{
+					return true;
+				}
 				return false; // PvP FIXME
 				break;
 		}

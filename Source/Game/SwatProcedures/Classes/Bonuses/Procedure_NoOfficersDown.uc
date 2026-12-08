@@ -30,8 +30,8 @@ function OnPawnIncapacitated(Pawn Pawn, Actor Incapacitator, bool WasAThreat)
 //interface IInterested_GameEvent_PawnDied implementation
 function OnPawnDied(Pawn Pawn, Actor Killer, bool WasAThreat)
 {
-    if( !Pawn.IsA('SwatPlayer') )
-        return;   //we only care about players
+    if( !Pawn.IsA('SwatPlayer') || Pawn.IsA('NetPlayerCoopSuspects') )
+        return;   //we only care about officer players
 
     GetGame().CheckForCampaignDeath(Pawn);
 
@@ -61,7 +61,7 @@ function int GetPossible()
 
 function int GetNumOfficers()
 {
-    return GetNumActors( class'SwatPlayer' ) + GetNumActors( class'SwatOfficer' );
+    return Max(1, GetNumActors( class'SwatPlayer' ) - GetNumActors( class'NetPlayerCoopSuspects' ) + GetNumActors( class'SwatOfficer' ));
 }
 
 ///////////////////////////////////////

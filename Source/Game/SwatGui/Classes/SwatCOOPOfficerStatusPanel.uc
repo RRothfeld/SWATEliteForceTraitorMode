@@ -19,6 +19,7 @@ var() private config localized string NotAvailable;
 var() private config localized string NotReady;
 var() private config localized string Ready;
 var() private config localized string LeaderString;
+var() private config localized string SuspectStatusString;
 
 var private bool bSelectThisPlayer;
 
@@ -78,13 +79,17 @@ function DisplayScores()
         {
 			if (NetTeam(PlayerInfo.Team).GetTeamNumber() == 0)
 				PlayerName = MakeColorCode(class'Engine.Canvas'.Static.MakeColor(0,0,255)) $ PlayerInfo.PlayerName;
+			else if (NetTeam(PlayerInfo.Team).GetTeamNumber() == 1)
+				PlayerName = MakeColorCode(class'Engine.Canvas'.Static.MakeColor(255,165,0)) $ "[Suspect] " $ PlayerInfo.PlayerName;
 			else
 	            PlayerName = MakeColorCode(class'Engine.Canvas'.Static.MakeColor(255,0,0)) $ PlayerInfo.PlayerName;
 
             MyTeamBox.AddNewRowElement( "Ping",,,Min(999,PlayerInfo.Ping));
             MyTeamBox.AddNewRowElement( "Teamnames",,PlayerName,NetTeam(PlayerInfo.Team).GetTeamNumber());
 
-			if ( GC.SwatGameState == GAMESTATE_MidGame && PlayerInfo.COOPPlayerStatus != STATUS_Incapacitated && PlayerInfo.IsLeader )
+			if ( GC.SwatGameState == GAMESTATE_MidGame && NetTeam(PlayerInfo.Team).GetTeamNumber() == 1 )
+				MyTeamBox.AddNewRowElement( "Health",,SuspectStatusString);
+			else if ( GC.SwatGameState == GAMESTATE_MidGame && PlayerInfo.COOPPlayerStatus != STATUS_Incapacitated && PlayerInfo.IsLeader )
 				MyTeamBox.AddNewRowElement( "Health",,LeaderString);
 			else
 				MyTeamBox.AddNewRowElement( "Health",,GetStatusString( PlayerInfo.COOPPlayerStatus ));
@@ -166,4 +171,5 @@ defaultproperties
     IncapacitatedString="[c=ff0000][b]Incapacitated"
     NotAvailable="[c=ff00ff][b]Not Available"
 	LeaderString="[c=ffff00][b]Leader"
+	SuspectStatusString="[c=ff9900][b]Suspect"
 }

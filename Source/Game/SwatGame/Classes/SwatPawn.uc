@@ -1949,6 +1949,13 @@ simulated function OnArrestedSwatPawn(Pawn Arrester)
 {
 }
 
+function MarkArrestedSilently(Pawn Arrester)
+{
+	ArrestedBy = Arrester;
+	bArrested = true;
+	BeingArrested = false;
+}
+
 simulated function OnUnarrestedSwatPawn( Pawn Unarrester )
 {
     bArrested = false;

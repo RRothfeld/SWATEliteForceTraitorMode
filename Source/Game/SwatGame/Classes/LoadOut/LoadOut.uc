@@ -80,8 +80,9 @@ simulated protected function MutateLoadOutSpec(DynamicLoadOutSpec DynamicSpec, b
 
     for( i = 0; i <= Pocket.Pocket_Toolkit; i++ )
     {
-        if( ValidateEquipmentForPocket( Pocket(i), DynamicSpec.LoadOutSpec[i] ) &&
-            DynamicSpec.ValidForLoadoutSpec( DynamicSpec.LoadOutSpec[i], Pocket(i) ) )
+        if( (Owner != None && Owner.IsA('NetPlayerCoopSuspects')) ||
+            (ValidateEquipmentForPocket( Pocket(i), DynamicSpec.LoadOutSpec[i] ) &&
+             DynamicSpec.ValidForLoadoutSpec( DynamicSpec.LoadOutSpec[i], Pocket(i) )) )
 		{
 			LoadOutSpec[i] = DynamicSpec.LoadOutSpec[i];
 		}
@@ -117,15 +118,15 @@ simulated function bool ValidateLoadOutSpec(bool IsSuspect, DynamicLoadoutSpec D
     SecondaryAmmo = class<SwatAmmo>(LoadOutSpec[3]);
 
 	mplog(self.name$"...ValidateLoadOutSpec...");
-    if(DynamicSpec.GetPrimaryAmmoCount() < PrimaryAmmo.default.MinReloadsToCarry) {
+    if(PrimaryAmmo != None && DynamicSpec.GetPrimaryAmmoCount() < PrimaryAmmo.default.MinReloadsToCarry) {
       DynamicSpec.SetPrimaryAmmoCount(PrimaryAmmo.default.MinReloadsToCarry);
     }
-    if(DynamicSpec.GetSecondaryAmmoCount() < SecondaryAmmo.default.MinReloadsToCarry) {
+    if(SecondaryAmmo != None && DynamicSpec.GetSecondaryAmmoCount() < SecondaryAmmo.default.MinReloadsToCarry) {
       DynamicSpec.SetSecondaryAmmoCount(SecondaryAmmo.default.MinReloadsToCarry);
     }
 
 	mplog(self.name$"...ValidateLoadOutSpec::SetPrimary/SecondaryAmmo counts");
-    if(GetTotalWeight() > GetMaximumWeight() || GetTotalBulk() > GetMaximumBulk()) {
+    if((Owner == None || !Owner.IsA('NetPlayerCoopSuspects')) && (GetTotalWeight() > GetMaximumWeight() || GetTotalBulk() > GetMaximumBulk())) {
       // We are overweight. We need to completely respawn our gear from scratch.
       AssertWithDescription(false, "Loadout "$self$" exceeds maximum weight. It's getting reset to the default equipment.");
       for(i = 0; i < Pocket.EnumCount; i++) {
@@ -147,8 +148,9 @@ simulated function bool ValidateLoadOutSpec(bool IsSuspect, DynamicLoadoutSpec D
 			     continue;
 		    }
 
-        if( !ValidateEquipmentForPocket( Pocket(i), LoadOutSpec[i] ) ||
-            !ValidForLoadoutSpec( LoadOutSpec[i], Pocket(i) ) )
+        if( (Owner == None || !Owner.IsA('NetPlayerCoopSuspects')) &&
+            (!ValidateEquipmentForPocket( Pocket(i), LoadOutSpec[i] ) ||
+             !ValidForLoadoutSpec( LoadOutSpec[i], Pocket(i) )) )
         {
             warn("Failed to validate equipment class "$LoadOutSpec[i]$" specified in DynamicLoadout.ini for pocket "$GetEnum( Pocket, i ) );
             AssertWithDescription( false, self.Name$":  Failed to validate equipment class "$LoadOutSpec[i]$" specified in DynamicLoadout.ini for pocket "$GetEnum( Pocket, i ));
@@ -191,6 +193,10 @@ simulated protected function bool ValidateEquipmentForPocket( Pocket pock, class
 	local ServerSettings Settings;
 
     NumEquipment = GC.AvailableEquipmentPockets[pock].EquipmentClassName.Length;
+
+    // Controlled Co-op suspects receive only their source suspect's weapons, armor, and headgear
+    if( Owner != None && Owner.IsA('NetPlayerCoopSuspects') )
+        return true;
 
     if( CheckClass == None && NumEquipment == 0)
         return true;
@@ -277,8 +283,8 @@ simulated protected function SpawnEquipmentFromLoadOutSpec(DynamicLoadOutSpec Dy
         SpawnEquipmentForPocket( Pocket(i), LoadOutSpec[i], DynamicSpec );
     }
 
-    // Spawn blanks
-    if(Level.NetMode != NM_Standalone)
+    // Spawn blanks (officers only; suspects cannot receive or pass officer tactical gear)
+    if(Level.NetMode != NM_Standalone && (Owner == None || !Owner.IsA('NetPlayerCoopSuspects')))
     {
         Player = SwatPlayer(Owner);
 

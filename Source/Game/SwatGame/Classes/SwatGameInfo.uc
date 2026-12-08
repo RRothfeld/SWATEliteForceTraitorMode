@@ -418,7 +418,6 @@ final function OnMissionObjectiveCompleted(Objective Objective)
         OnCriticalMoment();
     }
     else {
-      SendGlobalMessage("Objective Complete!", 'ObjectiveCompleted');
 	  AdminLog(Objective.Description, 'ObjectiveComplete');
     }
 }
@@ -1461,10 +1460,6 @@ event PlayerController Login(string Portal, string Options, out string Error)
 			if (GetTeamFromID(theSwatRepoPlayerItem.GetPreferredTeamID()) != None)
 			{
 				InTeam = theSwatRepoPlayerItem.GetPreferredTeamID();
-
-				// If the player was previously on the suspect team but we're now playing coop put the player on the red team
-				if (InTeam == 1 && Level.IsCOOPServer)
-					InTeam = 2;
 			}
 			else
 			{
@@ -1728,6 +1723,11 @@ function Logout( Controller Exiting )
     SGPC = SwatGamePlayerController( Exiting );
     if ( SGPC != None && SGPC.SwatPlayer != None )
     {
+        if (NetPlayerCoopSuspects(SGPC.SwatPlayer) != None)
+        {
+            NetPlayerCoopSuspects(SGPC.SwatPlayer).RestoreLinkedEnemyOnDisconnect();
+        }
+
         //broadcast this player's disconnection to all players
         Broadcast( SGPC, SGPC.PlayerReplicationInfo.PlayerName, 'PlayerDisconnect');
 		AdminLog(SGPC.PlayerReplicationInfo.PlayerName, 'PlayerDisconnect', SGPC.GetPlayerNetworkAddress());
@@ -2192,10 +2192,12 @@ function BroadcastDeathMessage(Controller Killer, Controller Other, class<Damage
     if( damageType == class'GenericDamageType' )
         return;
 
-    KillerName = Killer.GetHumanReadableName();
+    if( Killer != None )
+        KillerName = Killer.GetHumanReadableName();
     VictimName = Other.GetHumanReadableName();
-    WeaponName = string(damageType.Outer.name) $ "." $ string(damageType.name);
-    if( NetPlayer(Killer.Pawn) != None )
+    if( damageType != None )
+        WeaponName = string(damageType.Outer.name) $ "." $ string(damageType.name);
+    if( Killer != None && NetPlayer(Killer.Pawn) != None )
         KillerTeam = NetPlayer(Killer.Pawn).GetTeamNumber();
     if( NetPlayer(Other.Pawn) != None )
         VictimTeam = NetPlayer(Other.Pawn).GetTeamNumber();
@@ -2205,6 +2207,48 @@ function BroadcastDeathMessage(Controller Killer, Controller Other, class<Damage
     OtherPlayer = SwatPlayer(Other.Pawn);
     if ( OtherPlayer != None && !OtherPlayer.IsTheVIP() && OtherPlayer.IsArrested() )
         return;
+
+    // Co-op Suspect Mode: reflect that a killed suspect was controlled by a player (never log as friendly fire)
+    if ( NetPlayerCoopSuspects(Other.Pawn) != None )
+    {
+        VictimName = NetPlayerCoopSuspects(Other.Pawn).GetSuspectChatDisplayName();
+        Msg = KillerName$"\t"$VictimName$"\t"$WeaponName;
+
+        if ( Killer != None && Killer != Other && NetPlayer(Killer.Pawn) != None && !Killer.Pawn.IsA('NetPlayerCoopSuspects') )
+        {
+            if ( KillerTeam == 0 )
+                MsgType = 'BlueKill';
+            else
+                MsgType = 'RedKill';
+            IP = PlayerController(Killer).GetPlayerNetworkAddress();
+        }
+        else if ( Killer != None && Killer != Other && Killer.Pawn != None && Killer.Pawn.IsA('SwatOfficer') )
+        {
+            MsgType = 'BlueKill';
+        }
+        else
+        {
+            MsgType = 'Fallen';
+            Msg = VictimName;
+            IP = PlayerController(Other).GetPlayerNetworkAddress();
+        }
+
+        Broadcast(Other, Msg, MsgType);
+        AdminLog(Msg, MsgType, IP);
+        return;
+    }
+
+    // Co-op Suspect Mode: a player-controlled suspect killing a SWAT officer is not a TeamKill
+    if ( Killer != None && Killer.Pawn != None && Killer.Pawn.IsA('NetPlayerCoopSuspects')
+        && Other.IsA('PlayerController') && NetPlayer(Other.Pawn) != None )
+    {
+        MsgType = 'Fallen';
+        Msg = VictimName;
+        IP = PlayerController(Other).GetPlayerNetworkAddress();
+        Broadcast(Other, Msg, MsgType);
+        AdminLog(Msg, MsgType, IP);
+        return;
+    }
 
 	Msg = KillerName$"\t"$VictimName$"\t"$WeaponName;
 
@@ -2293,6 +2337,90 @@ function BroadcastArrestedMessage(Controller Killer, Controller Other)
 	}
 }
 
+function BroadcastSuspectIncapacitated(Pawn Incapacitator, NetPlayerCoopSuspects Victim, class<DamageType> damageType)
+{
+	local NetPlayer OfficerPlayer;
+	local name MsgType;
+	local string Msg;
+	local string WeaponName;
+	local string PlayerIP;
+
+	if (Victim == None || Incapacitator == None)
+	{
+		return;
+	}
+
+	if (damageType != None)
+	{
+		WeaponName = string(damageType.Outer.name) $ "." $ string(damageType.name);
+	}
+
+	OfficerPlayer = NetPlayer(Incapacitator);
+	if (OfficerPlayer != None && !OfficerPlayer.IsA('NetPlayerCoopSuspects'))
+	{
+		if (OfficerPlayer.GetTeamNumber() == 0)
+			MsgType = 'BlueIncapacitate';
+		else
+			MsgType = 'RedIncapacitate';
+
+		Msg = OfficerPlayer.GetHumanReadableName() $ "\t" $ Victim.GetSuspectChatDisplayName() $ "\t" $ WeaponName;
+		if (PlayerController(OfficerPlayer.Controller) != None)
+		{
+			PlayerIP = PlayerController(OfficerPlayer.Controller).GetPlayerNetworkAddress();
+		}
+		Broadcast(Victim, Msg, MsgType);
+		AdminLog(Msg, MsgType, PlayerIP);
+	}
+	else if (Incapacitator.IsA('SwatOfficer'))
+	{
+		Msg = Incapacitator.GetHumanReadableName() $ "\t" $ Victim.GetSuspectChatDisplayName() $ "\t" $ WeaponName;
+		Broadcast(Victim, Msg, 'BlueIncapacitate');
+		AdminLog(Msg, 'BlueIncapacitate', "");
+	}
+}
+
+function BroadcastSuspectKilled(Pawn KillerPawn, NetPlayerCoopSuspects Victim, class<DamageType> damageType)
+{
+	local NetPlayer OfficerPlayer;
+	local name MsgType;
+	local string Msg;
+	local string WeaponName;
+	local string PlayerIP;
+
+	if (Victim == None || KillerPawn == None)
+	{
+		return;
+	}
+
+	if (damageType != None)
+	{
+		WeaponName = string(damageType.Outer.name) $ "." $ string(damageType.name);
+	}
+
+	OfficerPlayer = NetPlayer(KillerPawn);
+	if (OfficerPlayer != None && !OfficerPlayer.IsA('NetPlayerCoopSuspects'))
+	{
+		if (OfficerPlayer.GetTeamNumber() == 0)
+			MsgType = 'BlueKill';
+		else
+			MsgType = 'RedKill';
+
+		Msg = OfficerPlayer.GetHumanReadableName() $ "\t" $ Victim.GetSuspectChatDisplayName() $ "\t" $ WeaponName;
+		if (PlayerController(OfficerPlayer.Controller) != None)
+		{
+			PlayerIP = PlayerController(OfficerPlayer.Controller).GetPlayerNetworkAddress();
+		}
+		Broadcast(Victim, Msg, MsgType);
+		AdminLog(Msg, MsgType, PlayerIP);
+	}
+	else if (KillerPawn.IsA('SwatOfficer'))
+	{
+		Msg = KillerPawn.GetHumanReadableName() $ "\t" $ Victim.GetSuspectChatDisplayName() $ "\t" $ WeaponName;
+		Broadcast(Victim, Msg, 'BlueKill');
+		AdminLog(Msg, 'BlueKill', "");
+	}
+}
+
 function BroadcastArrested(Pawn Arrester, Pawn Arrestee)
 {
 	local string ArresterName;
@@ -2301,7 +2429,14 @@ function BroadcastArrested(Pawn Arrester, Pawn Arrestee)
 	local name MsgType;
 	local string PlayerIP;
 
-	ArresteeName = Arrestee.GetHumanReadableName();
+	if (NetPlayerCoopSuspects(Arrestee) != None)
+	{
+		ArresteeName = NetPlayerCoopSuspects(Arrestee).GetSuspectChatDisplayName();
+	}
+	else
+	{
+		ArresteeName = Arrestee.GetHumanReadableName();
+	}
 	ArresterName = Arrester.GetHumanReadableName();
 
 	Msg = ArresterName$"\t"$ArresteeName;
@@ -2319,6 +2454,11 @@ function BroadcastArrested(Pawn Arrester, Pawn Arrestee)
 		PlayerIP = PlayerController(Arrester.Controller).GetPlayerNetworkAddress();
 		Broadcast(Arrester, Msg, MsgType);
 		AdminLog(Msg, MsgType, PlayerIP);
+	}
+	else if (Arrester != None && Arrester.IsA('SwatOfficer') && NetPlayerCoopSuspects(Arrestee) != None)
+	{
+		Broadcast(Arrester, Msg, 'BlueArrest');
+		AdminLog(Msg, 'BlueArrest', "");
 	}
 }
 
@@ -2342,11 +2482,19 @@ function SetPlayerTeam(SwatGamePlayerController Player, int TeamID, optional boo
     // Set the preferred team to the team that was requested. However, if
     // we're in COOP, this will be overridden for the current round in the
     // following code.
-    Player.SwatRepoPlayerItem.SetPreferredTeamID( TeamID );
-
     CurrentTeam = Player.PlayerReplicationInfo.Team;
-
     NewTeam = GameReplicationInfo.Teams[TeamID];
+
+	// In COOP mid-game, disallow interactive switching into or out of the Suspect team (Team 1)
+	if (Level.IsCOOPServer && !NonInteractive && Repo.GuiConfig.SwatGameState == GAMESTATE_MidGame)
+	{
+		if (TeamID == 1 || (NetTeam(CurrentTeam) != None && NetTeam(CurrentTeam).GetTeamNumber() == 1))
+		{
+			return;
+		}
+	}
+
+    Player.SwatRepoPlayerItem.SetPreferredTeamID( TeamID );
 
 	// If the TeamID corresponds to an AI team join the next best team.
 	if (NetTeam(NewTeam) != None && NetTeam(NewTeam).AIOnly)
@@ -2776,6 +2924,10 @@ function int GetAutoJoinTeamID()
     lowestTeamSize = GameReplicationInfo.Teams[lowestTeamID].Size;
     for (i = 1; i < ArrayCount(GameReplicationInfo.Teams); i++)
     {
+        // In COOP, auto-join defaults to Blue (0) or Red (2) only; Suspect (1) is opt-in
+        if (Level.IsCOOPServer && i == 1)
+            continue;
+
         if (GameReplicationInfo.Teams[i] != None && GameReplicationInfo.Teams[i].Size < lowestTeamSize && !NetTeam(GameReplicationInfo.Teams[i]).AIOnly)
         {
             lowestTeamID   = i;
@@ -2796,27 +2948,65 @@ function ChangePlayerTeam( SwatGamePlayerController Player )
     RepoItem = Repo.GetRepoPlayerItem( Player.SwatPlayerID );
     CurrentTeam = RepoItem.GetTeamID();
 
-	// dbeswick:
-	// cycle teams until an appropriate one is found
-	NewTeam = -1;
-
-	for (i = CurrentTeam + 1; i < 3; ++i)
+	if (Level.IsCOOPServer)
 	{
-		if (NetTeam(GameReplicationInfo.Teams[i]) != None && !NetTeam(GameReplicationInfo.Teams[i]).AIOnly)
+		if (Repo.GuiConfig.SwatGameState == GAMESTATE_MidGame)
 		{
-			NewTeam = i;
-			break;
+			// Mid-game: officers only toggle Blue (0) <-> Red (2); Suspect (1) cannot switch mid-round
+			if (CurrentTeam == 1)
+			{
+				return;
+			}
+			else if (CurrentTeam == 0)
+			{
+				NewTeam = 2;
+			}
+			else
+			{
+				NewTeam = 0;
+			}
+		}
+		else
+		{
+			// PreGame / PostGame: cycle Blue (0) -> Red (2) -> Suspect (1) -> Blue (0)
+			if (CurrentTeam == 0)
+			{
+				NewTeam = 2;
+			}
+			else if (CurrentTeam == 2)
+			{
+				NewTeam = 1;
+			}
+			else
+			{
+				NewTeam = 0;
+			}
 		}
 	}
-
-	if (NewTeam == -1)
+	else
 	{
-		for (i = 0; i < 3; ++i)
+		// dbeswick:
+		// cycle teams until an appropriate one is found
+		NewTeam = -1;
+
+		for (i = CurrentTeam + 1; i < 3; ++i)
 		{
 			if (NetTeam(GameReplicationInfo.Teams[i]) != None && !NetTeam(GameReplicationInfo.Teams[i]).AIOnly)
 			{
 				NewTeam = i;
 				break;
+			}
+		}
+
+		if (NewTeam == -1)
+		{
+			for (i = 0; i < 3; ++i)
+			{
+				if (NetTeam(GameReplicationInfo.Teams[i]) != None && !NetTeam(GameReplicationInfo.Teams[i]).AIOnly)
+				{
+					NewTeam = i;
+					break;
+				}
 			}
 		}
 	}
@@ -2943,8 +3133,191 @@ function PlayerLateStart( SwatGamePlayerController Player )
 	// player has entered the round (and thus had its pawn created)
 	Player.SwatRepoPlayerItem.SetHasEnteredFirstRound();
 
-    // Send them into observercam.
-    Player.ForceObserverCam();
+    // Send them into suspect selection (if Suspect team in COOP) or observer cam.
+    if (Level.IsCOOPServer && IsSuspectController(Player))
+    {
+        Player.BeginSuspectSelection();
+    }
+    else
+    {
+        Player.ForceObserverCam();
+    }
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// Suspect Mode wrappers (avoids circular GameModeCOOP dependencies in SwatGame)
+
+static function bool IsSuspectTeam(TeamInfo Team)
+{
+    return (NetTeam(Team) != None && NetTeam(Team).GetTeamNumber() == 1);
+}
+
+static function bool IsSuspectController(Controller C)
+{
+    return (C != None && C.PlayerReplicationInfo != None && IsSuspectTeam(C.PlayerReplicationInfo.Team));
+}
+
+function float GetSuspectRespawnTime()
+{
+    local GameModeCOOP CoopMode;
+
+    CoopMode = GameModeCOOP(GetGameMode());
+    if (CoopMode != None)
+    {
+        return CoopMode.GetSuspectRespawnTime();
+    }
+    return 30.0;
+}
+
+function UnregisterControlledSuspect(SwatEnemy Enemy)
+{
+    local GameModeCOOP CoopMode;
+
+    CoopMode = GameModeCOOP(GetGameMode());
+    if (CoopMode != None)
+    {
+        CoopMode.UnregisterControlledSuspect(Enemy);
+    }
+}
+
+function bool IsEnemyEligibleForTakeover(SwatEnemy Enemy)
+{
+    local GameModeCOOP CoopMode;
+
+    CoopMode = GameModeCOOP(GetGameMode());
+    if (CoopMode != None)
+    {
+        return CoopMode.IsEnemyEligibleForTakeover(Enemy);
+    }
+    return false;
+}
+
+function GetEligibleSuspects(out array<SwatEnemy> OutSuspects)
+{
+    local GameModeCOOP CoopMode;
+
+    OutSuspects.Remove(0, OutSuspects.Length);
+    CoopMode = GameModeCOOP(GetGameMode());
+    if (CoopMode != None)
+    {
+        CoopMode.GetEligibleSuspects(OutSuspects);
+    }
+}
+
+function bool HasAnyEligibleSuspects()
+{
+    local GameModeCOOP CoopMode;
+
+    CoopMode = GameModeCOOP(GetGameMode());
+    if (CoopMode != None)
+    {
+        return CoopMode.HasAnyEligibleSuspects();
+    }
+    return false;
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// Suspect Mode: transfer control of a living, armed AI SwatEnemy to a player
+
+function bool TakeOverSuspect(SwatGamePlayerController PC, SwatEnemy SourceEnemy)
+{
+    local GameModeCOOP CoopMode;
+    local NetPlayerCoopSuspects SuspectPawn;
+    local SwatPlayerReplicationInfo SPRI;
+    local vector SpawnLoc;
+    local rotator SpawnRot;
+    local int SavedHealth;
+
+    if (PC == None || SourceEnemy == None || !Level.IsCOOPServer)
+    {
+        return false;
+    }
+
+    CoopMode = GameModeCOOP(GetGameMode());
+    if (CoopMode == None || !CoopMode.IsEnemyEligibleForTakeover(SourceEnemy))
+    {
+        return false;
+    }
+
+    SpawnLoc = SourceEnemy.Location;
+    SpawnRot = SourceEnemy.Rotation;
+    SavedHealth = Max(1, SourceEnemy.Health);
+
+    // Park the original AI suspect first so its collision does not block spawning the player pawn
+    CoopMode.RegisterControlledSuspect(SourceEnemy, PC);
+    SourceEnemy.ParkForPlayerTakeover();
+
+    SuspectPawn = Spawn(class'NetPlayerCoopSuspects', , 'Player', SpawnLoc, SpawnRot);
+    if (SuspectPawn == None)
+    {
+        SuspectPawn = Spawn(class'NetPlayerCoopSuspects', , 'Player', SpawnLoc + vect(0, 0, 12), SpawnRot);
+    }
+
+    if (SuspectPawn == None)
+    {
+        log("SwatGameInfo::TakeOverSuspect failed to spawn NetPlayerCoopSuspects at "$SpawnLoc$", restoring AI suspect.");
+        CoopMode.UnregisterControlledSuspect(SourceEnemy);
+        SourceEnemy.RestoreFromPlayerTakeover(SpawnLoc, SpawnRot, SavedHealth);
+        return false;
+    }
+
+    SuspectPawn.SwatPlayerID = PC.SwatPlayerID;
+    SuspectPawn.LastStartTime = Level.TimeSeconds;
+
+    PC.Pawn = SuspectPawn;
+    PC.PawnClass = class'NetPlayerCoopSuspects';
+    PC.PreviousPawnClass = class'NetPlayerCoopSuspects';
+
+    PC.Possess(SuspectPawn);
+    PC.ClientSetRotation(SpawnRot);
+
+    SuspectPawn.ConfigureFromSourceEnemy(SourceEnemy);
+    SetPlayerDefaults(SuspectPawn);
+
+    // Restore the suspect's actual health (SetPlayerDefaults resets Health to default)
+    SuspectPawn.Health = SavedHealth;
+
+    SPRI = SwatPlayerReplicationInfo(PC.PlayerReplicationInfo);
+    if (SPRI != None)
+    {
+        SPRI.bIsDead = false;
+        SPRI.RespawnTime = 0;
+        SPRI.COOPPlayerStatus = STATUS_Healthy;
+    }
+
+    return true;
+}
+
+// Releases a controlled suspect back to AI at its current location/health and applies the suspect respawn timer
+function ReleaseSuspectToSelection(SwatGamePlayerController PC)
+{
+    local NetPlayerCoopSuspects SuspectPawn;
+
+    if (PC == None || !Level.IsCOOPServer)
+    {
+        return;
+    }
+
+    SuspectPawn = NetPlayerCoopSuspects(PC.Pawn);
+    if (SuspectPawn == None)
+    {
+        return;
+    }
+
+    // Disable proxy pawn collision first so LinkedEnemy.SetLocation() is never blocked by SuspectPawn
+    SuspectPawn.SetCollision(false, false, false);
+    SuspectPawn.bCollideWorld = false;
+
+    SuspectPawn.ReleaseControlToAI();
+
+    PC.Pawn.Unpossessed();
+    PC.Pawn = None;
+    PC.SwatPlayer = None;
+
+    SuspectPawn.Destroy();
+
+    // Apply the same respawn timer & observer camera as death/incapacitation/arrest
+    PC.OnSuspectControlEnded(None, false, false, true);
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -3014,7 +3387,7 @@ function int ReduceDamage( int Damage, pawn injured, pawn instigatedBy, vector H
 
     Modifier = 1;
 
-    if( Level.IsCOOPServer && ClassIsChildOf(Injured.Class, class'NetPlayer') )
+    if( Level.IsCOOPServer && ClassIsChildOf(Injured.Class, class'NetPlayer') && !ClassIsChildOf(Injured.Class, class'NetPlayerCoopSuspects') )
     {
         // In COOP, reduce damage based on MP damage modifier
         Modifier = COOPDamageModifier;

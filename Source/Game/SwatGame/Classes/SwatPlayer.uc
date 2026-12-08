@@ -855,7 +855,7 @@ simulated function Died(Controller Killer, class<DamageType> damageType, vector 
     Super.Died(Killer, damageType, HitLocation, HitMomentum);
 
 	// this may need to be redone for COOP
-	if (Level.NetMode == NM_Standalone || Level.IsCOOPServer)
+	if ((Level.NetMode == NM_Standalone || Level.IsCOOPServer) && !IsA('NetPlayerCoopSuspects'))
 	{
 		SwatAIRepository(Level.AIRepo).GetHive().NotifyPlayerDied(self);
 	}
@@ -2488,7 +2488,7 @@ Function ReactToFlashbangGrenade(
   	}
 
     PlayerController(Controller).PlayerCalcView(ViewTarget, CameraLocation, CameraRotation);
-    FOVMatters = Level.NetMode == NM_Standalone || Level.IsPlayingCOOP;
+    FOVMatters = (Level.NetMode == NM_Standalone || Level.IsPlayingCOOP) && !IsA('NetPlayerCoopSuspects');
     CanSee =   !HasVisionProtection
             && (!FOVMatters
             ||  PointWithinInfiniteCone(
@@ -2601,7 +2601,11 @@ function ReactToCSGas( Actor GasContainer,
         return;
     }
 
-	if (DistanceEffect > FRand())
+	if (IsA('NetPlayerCoopSuspects'))
+    {
+        Duration *= FClamp(DistanceEffect, 0.25, 1.0);
+    }
+    else if (DistanceEffect > FRand())
     {
         return;
     }
@@ -2689,7 +2693,7 @@ simulated function ClientDoGassedReaction( float Duration )
     }
 }
 
-private function bool CantBeDazed()
+protected function bool CantBeDazed()
 {
 	return ( Level.NetMode == NM_Client ) ||												// Clients handle their own dazing
 		   ( HasProtection( 'IProtectFromSting' ) ) ||										// Has protection from sting effects
@@ -2698,7 +2702,7 @@ private function bool CantBeDazed()
 }
 
 // This function assumes LastStingWeapon has be correctly set before being called
-private function ApplyDazedEffect(float PlayerStingDuration, float HeavilyArmoredPlayerStingDuration, float NonArmoredPlayerStingDuration)
+protected function ApplyDazedEffect(float PlayerStingDuration, float HeavilyArmoredPlayerStingDuration, float NonArmoredPlayerStingDuration)
 {
 	local float StingDuration;
 	local name Reason;
@@ -4032,6 +4036,11 @@ simulated function OnEffectInitialized(Actor inInitializedEffect);
 // Allows the player to report the status of an unconscious or arrested player to
 // toc.
 
+simulated function bool HasBeenReportedToTOC()
+{
+    return bHasBeenReportedToTOC;
+}
+
 simulated function bool CanBeUsedNow()
 {
 //log( self$"::CanBeUsedNow() ... bHasBeenReportedToTOC = "$bHasBeenReportedToTOC$", class.static.checkConscious(self) = "$class.static.checkConscious(self) );
@@ -4054,14 +4063,14 @@ simulated function PostUsed()
 // IAmReportableCharacter implementation
 
 // Provides the effect event name to use when this ai is being reported to TOC
-simulated final function name GetEffectEventForReportingToTOC()
+simulated function name GetEffectEventForReportingToTOC()
 {
     return 'ReportedOfficerDownToTOC'; //Placeholder
 }
 
 // Provides the effect event name to use when TOC is responding to a report
 // about this ai
-simulated final function name GetEffectEventForReportResponseFromTOC()
+simulated function name GetEffectEventForReportResponseFromTOC()
 {
     return 'RepliedOfficerDown';
 }

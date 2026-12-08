@@ -667,6 +667,16 @@ function bool OnMessageRecieved( String Msg, Name Type )
         case 'ViewingFromVIPEvent':
             ImportantMessageDisplays[eIMDType.IMD_RespawnMessages].MessageRecieved( ViewingFromVIP$Msg );
             break;
+        case 'SuspectSelectionEvent':
+            if( Msg != "" )
+            {
+                ImportantMessageDisplays[eIMDType.IMD_RespawnMessages].MessageRecieved( Msg, -1.0 );
+            }
+            else
+            {
+                ImportantMessageDisplays[eIMDType.IMD_RespawnMessages].ClearDisplay();
+            }
+            break;
 
 		case 'DebugMessage':
                 SendMessageToChat( Msg, Type );

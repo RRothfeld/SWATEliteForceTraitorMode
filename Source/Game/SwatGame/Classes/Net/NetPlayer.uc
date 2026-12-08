@@ -178,6 +178,38 @@ simulated event PostBeginPlay()
 }
 
 
+simulated function name GetLoadOutConfigName()
+{
+    if ( GetTeamNumber() == 0 )
+    {
+        if ( IsTheVIP() )
+            return 'VIPLoadOut';
+        else
+            return 'EmptyMultiplayerOfficerLoadOut';
+    }
+    else
+    {
+        return 'EmptyMultiplayerSuspectLoadOut';
+    }
+}
+
+simulated function OnBeforeClientLoadoutInit(DynamicLoadOutSpec Spec)
+{
+}
+
+simulated function OnPostReplicationComplete()
+{
+}
+
+simulated function bool ShouldAllowForcedLoadoutOverride()
+{
+    return true;
+}
+
+function TriggerSuspectVoiceShout()
+{
+}
+
 simulated event PostReplication()
 {
     local OfficerLoadOut newLoadOut;
@@ -210,17 +242,7 @@ simulated event PostReplication()
  	if (Level.GetEngine().EnableDevTools)
 	    mplog( "...Spawning the loadout." );
 
-    if ( GetTeamNumber() == 0 )
-    {
-        if ( IsTheVIP() )
-            newLoadOut = Spawn(class'EliteLoadout', self, 'VIPLoadOut' );
-        else
-            newLoadOut = Spawn(class'EliteLoadout', self, 'EmptyMultiplayerOfficerLoadOut' );
-    }
-    else
-    {
-        newLoadOut = Spawn(class'EliteLoadout', self, 'EmptyMultiplayerSuspectLoadOut' );
-    }
+    newLoadOut = Spawn(class'EliteLoadout', self, GetLoadOutConfigName() );
     assert( newLoadOut != None );
 
     // Add the items to the loadout based on the items in the loadout
@@ -229,6 +251,7 @@ simulated event PostReplication()
 
     GetLoadoutSpec(); // force the NetPlayer to create one.
     CopyReplicatedSpecToDynamicSpec();
+    OnBeforeClientLoadoutInit( DynamicLoadoutSpec );
 
     //mplog( "dynamic loadout spec:" );
     //DynamicLoadOutSpec.PrintLoadoutspecToMPLog();
@@ -236,6 +259,8 @@ simulated event PostReplication()
     newLoadOut.Initialize( DynamicLoadoutSpec, GetTeamNumber() == 1 );
     ReceiveLoadOut( newLoadOut );
     //mplog( "Should have completed spawning the loadout." );
+
+    OnPostReplicationComplete();
 
     // Start equipping the desired equipment item here, if it's not equal to None.
     if ( GetDesiredItemSlot() != Slot_Invalid )
@@ -248,6 +273,9 @@ simulated event PostReplication()
 event PostNetReceive()
 {
 	local OfficerLoadout NewLoadout;
+
+	if(!ShouldAllowForcedLoadoutOverride())
+		return;
 
 	if(ReplicatedLoadoutSpec[0] != DynamicLoadoutSpec.LoadOutSpec[0])
 	{

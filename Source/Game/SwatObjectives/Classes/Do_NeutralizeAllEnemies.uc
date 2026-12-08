@@ -77,6 +77,7 @@ private function CheckComplete(name DebugWhy)
 {
 	local Pawn PawnIter;
     local SwatEnemy CurrentEnemy;
+    local NetPlayerCoopSuspects CurrentSuspectPlayer;
 
     if (Game.DebugObjectives)
         log("[OBJECTIVES] The "$class.name
@@ -97,6 +98,15 @@ private function CheckComplete(name DebugWhy)
         
             return; //we're not done yet
         }
+
+		CurrentSuspectPlayer = NetPlayerCoopSuspects(PawnIter);
+		if ((CurrentSuspectPlayer != None) && CurrentSuspectPlayer.IsAlive() && !CurrentSuspectPlayer.IsIncapacitated() && !CurrentSuspectPlayer.IsArrested())
+		{
+			if (Game.DebugObjectives)
+				log("[OBJECTIVES] ... It is not yet complete because player-controlled suspect "$CurrentSuspectPlayer$" is not neutralized.");
+
+			return;
+		}
 	}
             
     if (Game.DebugObjectives)

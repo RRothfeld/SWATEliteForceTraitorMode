@@ -59,6 +59,8 @@ private function FindInitialReportableCharacters()
 // IInterested_GameEvent_PawnDied implementation
 function OnPawnDied(Pawn Pawn, Actor Killer, bool WasAThreat)
 {
+    if (Pawn.IsA('NetPlayerCoopSuspects'))
+        return;
     if (Pawn.IsA('IAmReportableCharacter'))
         AddReportableCharacter(IAmReportableCharacter(Pawn), 'PawnDied');
 }
@@ -68,6 +70,8 @@ function OnPawnDied(Pawn Pawn, Actor Killer, bool WasAThreat)
 // IInterested_GameEvent_PawnArrested implementation
 function OnPawnArrested( Pawn Pawn, Pawn Arrester )
 {
+    if (Pawn.IsA('NetPlayerCoopSuspects'))
+        return;
     if (Pawn.IsA('IAmReportableCharacter'))
         AddReportableCharacter(IAmReportableCharacter(Pawn), 'PawnArrested');
 }
@@ -77,6 +81,8 @@ function OnPawnArrested( Pawn Pawn, Pawn Arrester )
 // IInterested_GameEvent_PawnIncapacitated implementation
 function OnPawnIncapacitated(Pawn Pawn, Actor Incapacitator, bool WasAThreat)
 {
+    if (Pawn.IsA('NetPlayerCoopSuspects'))
+        return;
     if (Pawn.IsA('IAmReportableCharacter'))
         AddReportableCharacter(IAmReportableCharacter(Pawn), 'PawnIncapacitated');
 }
@@ -127,6 +133,14 @@ function OnReportableReportedToTOC(IAmReportableCharacter ReportableCharacter, P
     local bool isAlreadyInReportedArray;
 
     assert(ReportableCharacter != None);
+
+    // Map reported player-controlled Co-op suspect proxy to its linked SwatEnemy entry
+    if (NetPlayerCoopSuspects(ReportableCharacter) != None)
+    {
+        ReportableCharacter = NetPlayerCoopSuspects(ReportableCharacter).GetLinkedEnemy();
+        if (ReportableCharacter == None)
+            return;
+    }
 
     // Verify that this character was in our ReportableCharacters array
     for (i = 0; i < ReportableCharacters.length; i++)

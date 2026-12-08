@@ -237,6 +237,106 @@ function RemoveNonDeathGoals()
 	}
 }
 
+// Reversible AI pause for Suspect Mode player takeover (does not permanently disable hearing)
+function PauseForPlayerTakeover()
+{
+	PauseNonDeathGoalsForTakeover();
+
+	if (CurrentInitialReactionGoal != None)
+	{
+		CurrentInitialReactionGoal.unPostGoal(self);
+		CurrentInitialReactionGoal.Release();
+		CurrentInitialReactionGoal = None;
+	}
+
+	if (CurrentInvestigateGoal != None)
+	{
+		CurrentInvestigateGoal.unPostGoal(self);
+		CurrentInvestigateGoal.Release();
+		CurrentInvestigateGoal = None;
+	}
+
+	if (CurrentBarricadeGoal != None)
+	{
+		CurrentBarricadeGoal.unPostGoal(self);
+		CurrentBarricadeGoal.Release();
+		CurrentBarricadeGoal = None;
+	}
+
+	if (CurrentEngageOfficerGoal != None)
+	{
+		CurrentEngageOfficerGoal.unPostGoal(self);
+		CurrentEngageOfficerGoal.Release();
+		CurrentEngageOfficerGoal = None;
+	}
+
+	if (CurrentConverseWithHostagesGoal != None)
+	{
+		CurrentConverseWithHostagesGoal.unPostGoal(self);
+		CurrentConverseWithHostagesGoal.Release();
+		CurrentConverseWithHostagesGoal = None;
+	}
+
+	if (CurrentPickUpWeaponGoal != None)
+	{
+		CurrentPickUpWeaponGoal.unPostGoal(self);
+		CurrentPickUpWeaponGoal.Release();
+		CurrentPickUpWeaponGoal = None;
+	}
+
+	DeactivateLostPawnTimer();
+	bIgnoreCurrentEnemy = false;
+	SetCurrentEnemy(None);
+
+	// If actively running in the engage loop, return to Begin so it hits pause() cleanly instead of FinishedEngagingEnemies()
+	if (!isIdle())
+	{
+		GotoState('Running', 'Begin');
+	}
+}
+
+// Smart hybrid AI resumption when an alive suspect is handed back from player control to AI
+function ResumeFromPlayerTakeover(bool bHasOriginalPost, vector OriginalPostLoc, rotator OriginalPostRot, bool bWasInjuredOrAlerted)
+{
+	local ReturnToPostGoal ReturnGoal;
+	local vector StimuliLoc;
+
+	RestoreIdleGoalAfterTakeover();
+
+	if (CurrentConverseWithHostagesGoal == None)
+	{
+		SetupHostageConversing();
+	}
+
+	// If the suspect was injured, fired shots, or was already alerted/suspicious, stay near current location and barricade/react
+	if (bWasInjuredOrAlerted || ISwatEnemy(m_Pawn).GetCurrentState() >= EnemyState_Suspicious)
+	{
+		if (ISwatEnemy(m_Pawn).GetCurrentState() < EnemyState_Suspicious)
+		{
+			ISwatEnemy(m_Pawn).SetCurrentState(EnemyState_Suspicious);
+		}
+
+		StimuliLoc = m_Pawn.Location + vector(m_Pawn.Rotation) * 256.0;
+		if (CurrentBarricadeGoal == None || CurrentBarricadeGoal.hasCompleted())
+		{
+			CreateBarricadeGoal(StimuliLoc, false, true);
+		}
+		return;
+	}
+
+	// Calm & undamaged: resume patrol if patrolling, otherwise walk naturally back to original post
+	if (Patrol != None)
+	{
+		StartPatrolling();
+	}
+	else if (bHasOriginalPost && VSize(m_Pawn.Location - OriginalPostLoc) > 64.0)
+	{
+		ReturnGoal = new class'SwatAICommon.ReturnToPostGoal'(characterResource(), OriginalPostLoc, OriginalPostRot, true);
+		assert(ReturnGoal != None);
+		ReturnGoal.postGoal(None);
+	}
+}
+
 // prevent the AI from doing anything
 function DisableAI()
 {
@@ -593,6 +693,11 @@ function OnPawnEncounteredVisionNotification()
 		Enemy = VisionSensor.LastPawnSeen;
 	}
 
+	if (Enemy != None && Enemy.IsA('NetPlayerCoopSuspects'))
+	{
+		return;
+	}
+
 	DeactivateLostPawnTimer();
 
 	if (m_Pawn.logAI)
@@ -669,7 +774,10 @@ function NotifyEnemyShotByEnemy(Pawn EnemyShot, float Damage, Pawn EnemyInstigat
 
 private function TriggerShotAFriendSpeech(Pawn EnemyInstigator)
 {
-	ISwatEnemy(EnemyInstigator).GetEnemySpeechManagerAction().TriggerShotAFriendSpeech();
+	if (ISwatEnemy(EnemyInstigator) != None)
+	{
+		ISwatEnemy(EnemyInstigator).GetEnemySpeechManagerAction().TriggerShotAFriendSpeech();
+	}
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -728,8 +836,8 @@ function OnHeardNoise()
 	}
 	else
 	{
-		//
-		if ((HeardPawn != None) && ISwatAI(m_Pawn).IsOtherActorAThreat(HeardPawn) && m_Pawn.LineOfSightTo(HeardPawn) &&
+		// Ignore player-controlled Co-op suspects as allies
+		if ((HeardPawn != None) && !HeardPawn.IsA('NetPlayerCoopSuspects') && ISwatAI(m_Pawn).IsOtherActorAThreat(HeardPawn) && m_Pawn.LineOfSightTo(HeardPawn) &&
 			(DoesSoundCauseUsToKnowAboutPawn(SoundCategory) || DoWeKnowAboutPawn(HeardPawn)))
 		{
 	//		log(m_Pawn.Name $ " going to encounter enemy");
@@ -751,7 +859,7 @@ function OnHeardNoise()
 
 			// if the other actor isn't a threat to us, ignore the door sound
 			// yes this is cheating...  so sue me.
-			if (ISwatAI(m_Pawn).IsOtherActorAThreat(LastDoorInteractor))
+			if (LastDoorInteractor != None && !LastDoorInteractor.IsA('NetPlayerCoopSuspects') && ISwatAI(m_Pawn).IsOtherActorAThreat(LastDoorInteractor))
 			{
 				if (ISwatEnemy(m_Pawn).GetCurrentState() == EnemyState_Aware && HasLineOfSightToDoor(Door(HeardActor)))
 				{
@@ -763,7 +871,7 @@ function OnHeardNoise()
 				}
 			}
 		}
-		else if (CurrentEnemy == None)	// if we're not currently pursuing an enemy, watch out
+		else if (CurrentEnemy == None && (HeardPawn == None || !HeardPawn.IsA('NetPlayerCoopSuspects') || IsDeadlyNoise(SoundCategory)))	// if we're not currently pursuing an enemy, watch out
 		{
 	//		log(m_Pawn.Name $ " becoming suspicious - HeardPawn is a sniper: " $ ((HeardPawn != None) && HeardPawn.IsA('SniperPawn')));
 
@@ -814,7 +922,7 @@ private function HandleFootstepNoise(Pawn HeardPawn, vector FootstepSoundOrigin)
 {
 //	log(m_Pawn.Name $ " HandleFootstepNoise - HeardPawn: " $ HeardPawn $ " FootstepSoundOrigin: " $ FootstepSoundOrigin);
 
-	if ((HeardPawn != None) && (HeardPawn.IsA('SwatOfficer') || HeardPawn.IsA('SwatPlayer')))
+	if ((HeardPawn != None) && !HeardPawn.IsA('NetPlayerCoopSuspects') && (HeardPawn.IsA('SwatOfficer') || HeardPawn.IsA('SwatPlayer')))
 	{
 //		log("distance to footstep noise: " $ VSize(HeardPawn.Location - m_Pawn.Location) $ " GetMinHeardOfficerFootstepsDistance: " $ GetMinHeardOfficerFootstepsDistance());
 
@@ -1382,7 +1490,7 @@ function NotifyDoorBlocked(Door BlockedDoor)
 	super.NotifyDoorBlocked(BlockedDoor);
 
 	if (ISwatDoor(BlockedDoor).WasBlockedBy('SwatOfficer') ||
-		ISwatDoor(BlockedDoor).WasBlockedBy('SwatPlayer'))
+		(ISwatDoor(BlockedDoor).WasBlockedBy('SwatPlayer') && !ISwatDoor(BlockedDoor).WasBlockedBy('NetPlayerCoopSuspects')))
 	{
 		// do some speech
 		ISwatEnemy(m_Pawn).GetEnemySpeechManagerAction().TriggerDoorBlockedSpeech();

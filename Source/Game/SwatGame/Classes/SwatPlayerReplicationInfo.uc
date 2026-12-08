@@ -44,12 +44,22 @@ var bool IsLeader;
 var bool bStatsRequestSent;
 var bool bStatsNewPlayer;
 
+// Suspect Mode per-player state (stored on non-native PRI to keep native SwatGamePlayerController size unchanged)
+var Pawn SelectedSuspect;
+var int SelectedSuspectIndex;
+var int EligibleSuspectCount;
+var Timer SuspectRespawnTimer;
+var Timer SuspectSelectionWatchTimer;
+var int SuspectRespawnSecondsLeft;
+var bool bWaitingForSuspectRespawn;
+
 ///////////////////////////////////////////////////////////////////////////////
 
 replication
 {
     reliable if (bNetDirty && (Role == ROLE_Authority))
-        netScoreInfo, PlayerIsReady, bIsTheVIP, SwatPlayerID, RespawnTime, COOPPlayerStatus, bIsDead, IsLeader, MyRights;
+        netScoreInfo, PlayerIsReady, bIsTheVIP, SwatPlayerID, RespawnTime, COOPPlayerStatus, bIsDead, IsLeader, MyRights,
+        SelectedSuspect, SelectedSuspectIndex, EligibleSuspectCount;
 }
 
 
@@ -96,6 +106,11 @@ function ResetPlayerIsReady()
 function OnMissionEnded()
 {
     RespawnTime = 0;
+    SelectedSuspect = None;
+    SelectedSuspectIndex = 0;
+    EligibleSuspectCount = 0;
+    bWaitingForSuspectRespawn = false;
+    SuspectRespawnSecondsLeft = 0;
 }
 
 ///////////////////////////////////////////////////////////////////////////////

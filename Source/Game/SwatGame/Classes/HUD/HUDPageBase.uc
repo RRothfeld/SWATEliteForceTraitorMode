@@ -5,6 +5,8 @@ class HUDPageBase extends GUI.GUIPage
 import enum ENetMode from Engine.LevelInfo;
 import enum FireMode from Engine.FiredWeapon;
 import enum ESkeletalRegion from Engine.Actor;
+import enum EInputKey from Engine.Interactions;
+import enum EInputAction from Engine.Interactions;
 
 const NVOIPSPEAKERS = 4;
 
@@ -498,7 +500,42 @@ function UpdateCIVisibility()
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 function bool InternalOnKeyEvent(out byte Key, out byte State, float delta)
 {
-    return bInCinematic;
+    local SwatGamePlayerController SGPC;
+
+    if (bInCinematic)
+    {
+        return true;
+    }
+
+    if (State == EInputAction.IST_Press)
+    {
+        SGPC = SwatGamePlayerController(PlayerOwner());
+        if (SGPC != None && SGPC.IsInState('SuspectSelection'))
+        {
+            if (Key == EInputKey.IK_Right || Key == EInputKey.IK_Down)
+            {
+                SGPC.ServerCycleSuspect(1);
+                return true;
+            }
+            else if (Key == EInputKey.IK_Left || Key == EInputKey.IK_Up)
+            {
+                SGPC.ServerCycleSuspect(-1);
+                return true;
+            }
+            else if (Key == EInputKey.IK_Enter)
+            {
+                SGPC.ServerTakeOverSelectedSuspect();
+                return true;
+            }
+        }
+        else if (SGPC != None && Key == EInputKey.IK_Enter && SGPC.Pawn != None && SGPC.Pawn.IsA('NetPlayerCoopSuspects'))
+        {
+            SGPC.ServerReleaseSuspectToSelection();
+            return true;
+        }
+    }
+
+    return false;
 }
 
 

@@ -16,7 +16,7 @@ function PostInitHook()
 //interface IInterested_GameEvent_PawnDamaged implementation
 function OnPawnDamaged(Pawn Pawn, Actor Damager)
 {
-    if (!Pawn.IsA('SwatPlayer')) return;
+    if (!Pawn.IsA('SwatPlayer') || Pawn.IsA('NetPlayerCoopSuspects')) return;
 
     Add( Pawn, InjuredPlayers );
 
@@ -34,7 +34,7 @@ function int GetCurrentValue()
     local int total;
     local int NumPlayers;
 
-    NumPlayers = GetNumActors( class'SwatPlayer' );
+    NumPlayers = Max(1, GetNumActors( class'SwatPlayer' ) - GetNumActors( class'NetPlayerCoopSuspects' ));
     Modifier = float(NumPlayers-InjuredPlayers.length)/float(NumPlayers);
     total = int(float(Bonus)*Modifier);
 
@@ -58,7 +58,7 @@ function string Status()
 {
     local int NumSwatPlayers;
 
-    NumSwatPlayers = GetNumActors( class'SwatPlayer' );
+    NumSwatPlayers = Max(0, GetNumActors( class'SwatPlayer' ) - GetNumActors( class'NetPlayerCoopSuspects' ));
     return (NumSwatPlayers - InjuredPlayers.length)
         $"/"$NumSwatPlayers;
 }

@@ -28,8 +28,8 @@ function OnPawnIncapacitated(Pawn Pawn, Actor Incapacitator, bool WasAThreat)
 
 function OnPawnDied(Pawn Pawn, Actor Killer, bool WasAThreat)
 {
-    if( !Pawn.IsA('SwatPlayer') ) 
-        return;   //we only care about players
+    if( !Pawn.IsA('SwatPlayer') || Pawn.IsA('NetPlayerCoopSuspects') ) 
+        return;   //we only care about officer players
 
     AssertNotInArray( Pawn, UnevacuatedDownedOfficers, 'UnevacuatedDownedOfficers' );
     Add( Pawn, UnevacuatedDownedOfficers );
@@ -37,8 +37,9 @@ function OnPawnDied(Pawn Pawn, Actor Killer, bool WasAThreat)
 
 function OnReportableReportedToTOC(IAmReportableCharacter ReportedCharacter, Pawn Reporter)
 {
-    if (!ReportedCharacter.IsA('SwatOfficer') &&
-        !ReportedCharacter.IsA('SwatPlayer') ) 
+    if ((!ReportedCharacter.IsA('SwatOfficer') &&
+        !ReportedCharacter.IsA('SwatPlayer')) ||
+        ReportedCharacter.IsA('NetPlayerCoopSuspects') ) 
         return;   //we only care about officers
 
     AssertWithDescription( IsInArray( SwatPawn(ReportedCharacter), UnevacuatedDownedOfficers ), 
@@ -61,7 +62,7 @@ function bool AnyPlayersAlive()
     
     foreach GetGame().AllActors(class 'SwatPlayer', Player)
     {
-        if( Player.IsAlive() )
+        if( Player.IsAlive() && !Player.IsA('NetPlayerCoopSuspects') )
             return true;
     }
     
