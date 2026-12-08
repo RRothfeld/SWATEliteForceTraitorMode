@@ -26,6 +26,7 @@ var private SwatEnemy LinkedEnemy;
 var private bool bLinkedEnemyNeutralized;
 var private bool bPlayerFiredWeapon;
 var private string ControllingPlayerName;
+var private SuspectInertController InertController;
 
 replication
 {
@@ -83,8 +84,52 @@ simulated event Tick(float dTime)
 	}
 }
 
+private function CleanupInertController()
+{
+	if (InertController != None)
+	{
+		if (Controller == InertController)
+		{
+			Controller = None;
+		}
+		if (InertController.Pawn == self)
+		{
+			InertController.Pawn = None;
+		}
+		InertController.Destroy();
+		InertController = None;
+	}
+}
+
+function Unpossessed()
+{
+	Super.Unpossessed();
+
+	// Engine.dll PawnCollisionHandler::IsCollisionRisk dereferences OtherPawn->Controller
+	// without a null check for any Pawn with bCollideActors && !bDeleteMe && Health > 0.
+	// Attach an inert Controller so arrested/incapacitated suspect proxies never crash
+	// nearby AI pawns running UpdateCollisionAvoidance.
+	if (Level.NetMode != NM_Client && !bDeleteMe && bCollideActors && Health > 0 && Controller == None)
+	{
+		if (InertController == None)
+		{
+			InertController = Spawn(class'SwatGame.SuspectInertController');
+		}
+		if (InertController != None)
+		{
+			InertController.Destination = Location;
+			InertController.Pawn = self;
+			Controller = InertController;
+		}
+	}
+}
+
 simulated event Destroyed()
 {
+	if (Level.NetMode != NM_Client)
+	{
+		CleanupInertController();
+	}
 	DestroySuspectCosmetics();
 	Super.Destroyed();
 }
@@ -834,6 +879,7 @@ function BecomeSuspectIncapacitated(Pawn Incapacitator, class<DamageType> Damage
 
 	HideActiveWeaponThirdPersonModel();
 	UnTriggerAllNonLethalEffectEvents();
+	DisableCollisionAvoidance();
 	BecomeRagdoll();
 
 	// Sync original AI suspect as incapacitated and drop its weapons as evidence
@@ -887,6 +933,9 @@ simulated function Died(Controller Killer, class<DamageType> damageType, vector 
 
 		SGPC = SwatGamePlayerController(Controller);
 
+		// Detach inert collision-avoidance controller before Super.Died() runs (dead pawns have Health <= 0 so FindCollisionRisks skips them)
+		CleanupInertController();
+
 		// If finishing off an already-incapacitated suspect, update LinkedEnemy from incapacitated to dead
 		if (bSuspectIncapacitated && LinkedEnemy != None)
 		{
@@ -894,7 +943,7 @@ simulated function Died(Controller Killer, class<DamageType> damageType, vector 
 			LinkedEnemy.SetIncapacitated(false);
 			LinkedEnemy.Health = 0;
 			SwatGameInfo(Level.Game).GameEvents.PawnDied.Triggered(LinkedEnemy, KillerPawn, true, damageType);
-			if (Controller == None && SwatGameInfo(Level.Game) != None)
+			if (SGPC == None && SwatGameInfo(Level.Game) != None)
 			{
 				SwatGameInfo(Level.Game).BroadcastSuspectKilled(KillerPawn, self, damageType);
 			}
@@ -906,6 +955,7 @@ simulated function Died(Controller Killer, class<DamageType> damageType, vector 
 		}
 
 		HideActiveWeaponThirdPersonModel();
+		DisableCollisionAvoidance();
 		Super.Died(Killer, damageType, HitLocation, HitMomentum);
 
 		if (SGPC != None)
@@ -917,6 +967,7 @@ simulated function Died(Controller Killer, class<DamageType> damageType, vector 
 	{
 		bSuspectIncapacitated = false;
 		HideActiveWeaponThirdPersonModel();
+		DisableCollisionAvoidance();
 		Super.Died(Killer, damageType, HitLocation, HitMomentum);
 	}
 }
@@ -927,6 +978,7 @@ simulated function OnArrestedSwatPawn(Pawn Arrester)
 
 	bSuspectArrested = true;
 	HideActiveWeaponThirdPersonModel();
+	DisableCollisionAvoidance();
 
 	Super.OnArrestedSwatPawn(Arrester);
 
@@ -960,6 +1012,38 @@ function ReleaseControlToAI()
 	RestoreLinkedEnemyOnDisconnect();
 }
 
+// Called when the player chooses to surrender: restores the AI suspect and forces immediate compliance
+function SurrenderControlToAI()
+{
+	local vector RestoreLoc;
+
+	if (Level.NetMode == NM_Client || LinkedEnemy == None || bLinkedEnemyNeutralized)
+	{
+		return;
+	}
+
+	if (SwatGameInfo(Level.Game) != None)
+	{
+		SwatGameInfo(Level.Game).UnregisterControlledSuspect(LinkedEnemy);
+	}
+
+	if (!bSuspectIncapacitated && !bSuspectArrested && Health > 0)
+	{
+		DisableCollisionAvoidance();
+		SetCollision(false, false, false);
+		bCollideWorld = false;
+
+		RestoreLoc = Location;
+		if (bIsCrouched)
+		{
+			RestoreLoc.Z += FMax(0.0, LinkedEnemy.default.CollisionHeight - CollisionHeight);
+		}
+
+		LinkedEnemy.RestoreAndSurrenderFromPlayerTakeover(RestoreLoc, Rotation, Health);
+		LinkedEnemy = None;
+	}
+}
+
 // Called when control is handed back to AI (voluntary switch or disconnect while alive & un-arrested)
 function RestoreLinkedEnemyOnDisconnect()
 {
@@ -979,6 +1063,7 @@ function RestoreLinkedEnemyOnDisconnect()
 	if (!bSuspectIncapacitated && !bSuspectArrested && Health > 0)
 	{
 		// Disable proxy collision first so LinkedEnemy.SetLocation() is never blocked by this pawn
+		DisableCollisionAvoidance();
 		SetCollision(false, false, false);
 		bCollideWorld = false;
 

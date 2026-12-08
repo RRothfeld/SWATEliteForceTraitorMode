@@ -61,6 +61,7 @@ function OnConditionPlayed()
     // Only alert the player for certain conditions
     if ( Level.GetLocalPlayerController() != None
          && Level.GetLocalPlayerController().IsA( 'SwatGamePlayerController' )
+         && !class'SwatGameInfo'.static.IsSuspectController(SwatGamePlayerController(Level.GetLocalPlayerController()))
          && PlayingCondition.Subject != 'SwatPlayer'                    // Don't warn for the swat team
          && PlayingCondition.Subject != 'SwatOfficer'
          && PlayingCondition.Action != 'Left'                           // Don't warn when guys leave the area

@@ -1434,6 +1434,7 @@ function ParkForPlayerTakeover()
 	AIData.PreTakeoverHealth = Health;
 
 	DisableAim();
+	DisableCollisionAvoidance();
 	SetPhysics(PHYS_None);
 	SetCollision(false, false, false);
 	bCollideWorld = false;
@@ -1511,10 +1512,64 @@ function RestoreFromPlayerTakeover(vector NewLoc, rotator NewRot, int NewHealth,
 	EnableAwareness();
 	EnableVision();
 	EnableHearing();
+	EnableCollisionAvoidance();
 
 	if (GetEnemyCommanderAction() != None)
 	{
 		GetEnemyCommanderAction().ResumeFromPlayerTakeover(bHasPost, PostLoc, PostRot, bInjuredOrAlerted);
+	}
+}
+
+// Restores the suspect at the player's location and immediately triggers native AI surrender (drop weapon + kneel with hands up)
+function RestoreAndSurrenderFromPlayerTakeover(vector NewLoc, rotator NewRot, int NewHealth)
+{
+	local bool bPlaced;
+
+	Health = Max(1, NewHealth);
+
+	bCollideWorld = true;
+	SetCollision(true, true, true);
+	bPlaced = SetLocation(NewLoc);
+	if (!bPlaced)
+	{
+		bPlaced = SetLocation(NewLoc + vect(0, 0, 16));
+	}
+	if (!bPlaced)
+	{
+		bPlaced = SetLocation(NewLoc + vect(0, 0, 32));
+	}
+	if (!bPlaced)
+	{
+		bCollideWorld = false;
+		SetLocation(NewLoc);
+		bCollideWorld = true;
+	}
+
+	NewRot.Pitch = 0;
+	NewRot.Roll = 0;
+	SetRotation(NewRot);
+	DesiredRotation = NewRot;
+	Velocity = vect(0, 0, 0);
+	Acceleration = vect(0, 0, 0);
+	SetPhysics(PHYS_Walking);
+
+	SetHiddenModelsForTakeover(false);
+	NotifyClientsHiddenForTakeover(false);
+
+	// Ensure weapon is equipped before ComplianceAction runs so drop-weapon anim and securable evidence drop cleanly
+	if (GetActiveItem() == None && PrimaryWeapon != None)
+	{
+		PrimaryWeapon.Equip();
+	}
+
+	EnableAwareness();
+	EnableVision();
+	EnableHearing();
+	EnableCollisionAvoidance();
+
+	if (GetEnemyCommanderAction() != None)
+	{
+		GetEnemyCommanderAction().ForceSurrenderFromPlayerTakeover();
 	}
 }
 
@@ -1531,6 +1586,7 @@ function ForceNeutralizedFromPlayerProxy(int Outcome, Pawn Instigator, class<Dam
 
 	DisableVision(true);
 	DisableHearing(true);
+	DisableCollisionAvoidance();
 
 	bCollideWorld = false;
 	SetLocation(DropLoc);

@@ -316,7 +316,7 @@ replication
         ServerHandleViewportFire, ServerHandleViewportReload,
 		ServerDisableSpecialInteractions, ServerMPCommandIssued,
 		ServerDiscordTest, ServerDiscordTest2, ServerGiveItem,
-        ServerCycleSuspect, ServerTakeOverSelectedSuspect, ServerReleaseSuspectToSelection, ServerToggleSuspectDoorLock;
+        ServerCycleSuspect, ServerTakeOverSelectedSuspect, ServerReleaseSuspectToSelection, ServerSurrenderSuspect, ServerToggleSuspectDoorLock, ServerRequestSuspectRespawnView;
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -603,7 +603,15 @@ function ClientRestart()
     if (Level.GetEngine().EnableDevTools)
         mplog( self$"---SGPC::ClientRestart()." );
 
+    ReplicatedObserverCamTarget = None;
+
     Super.ClientRestart();
+
+    if (Pawn != None)
+    {
+        SetViewTarget(Pawn);
+        bBehindView = false;
+    }
 
     // Reset things on the HUD.
 	if( self == Level.GetLocalPlayerController() && HasHudPage() )
@@ -839,7 +847,14 @@ simulated function UpdateFocus()
             }
 
             //does it care about the candidate?
-            if (FocusInterfaces[ct].RejectFocus(
+            // Allow FireInterface to consider downed COOP officers for First Aid Kit revival
+            if (!(FocusInterfaces[ct].IsA('FireInterface')
+                    && Candidate != None
+                    && Candidate.IsA('NetPlayerCoop')
+                    && !Candidate.IsA('NetPlayerCoopSuspects')
+                    && Pawn(Candidate) != None
+                    && (!class'Pawn'.static.CheckConscious(Pawn(Candidate)) || Pawn(Candidate).Health <= 0 || SwatPawn(Candidate).IsIncapacitated()))
+                && FocusInterfaces[ct].RejectFocus(
                         self,
                         Candidate,
                         HitLocation,
@@ -1090,7 +1105,10 @@ simulated function ServerViewportActivate(name StateName, Actor ControllableView
 
 simulated function ServerViewportDeactivate()
 {
-  EndState();
+    if (IsInState('ControllingViewport'))
+    {
+        EndState();
+    }
 }
 
 // Set the activate viewport and pipe commands into it
@@ -2309,6 +2327,11 @@ function OnSniperTimerEnded()
 
 function OnSniperAlerted(SniperPawn AssociatedSniper)
 {
+    if (class'SwatGameInfo'.static.IsSuspectController(self))
+    {
+        return;
+    }
+
     // If there's an active SniperAlertTimer kill it
     if ( SniperAlertTimer != None )
         OnSniperTimerEnded();
@@ -2407,6 +2430,8 @@ simulated function Possess(Pawn NewPawn)
 {
     if (Level.GetEngine().EnableDevTools)
         mplog( self$"---SGPC::Possess() called. Pawn="$Pawn );
+
+    ReplicatedObserverCamTarget = None;
 
     Super.Possess(NewPawn);
 
@@ -2751,6 +2776,10 @@ simulated function ConsiderAutoReloading()
 
 simulated exec function EquipSlot(int Slot)
 {
+    local HandheldEquipment ActiveItem;
+    local bool bHasPepper;
+    local bool bHasFirstAid;
+
     if (Level.GetEngine().EnableDevTools)
         mplog( self$"---SGPC::EquipSlot(). Slot="$Slot );
 
@@ -2769,6 +2798,30 @@ simulated exec function EquipSlot(int Slot)
         return;
     }
 
+    // Key 6 (Slot_PepperSpray) swaps between Pepper Spray and First Aid Kit when both are carried,
+    // or equips whichever one the officer brought
+    if (EquipmentSlot(Slot) == Slot_PepperSpray && SwatPlayer != None)
+    {
+        bHasPepper = (SwatPlayer.GetTacticalAidAvailableCount(Slot_PepperSpray) > 0);
+        bHasFirstAid = (SwatPlayer.GetTacticalAidAvailableCount(Slot_AmmoBandolier) > 0);
+        ActiveItem = SwatPlayer.GetActiveItem();
+
+        if (bHasPepper && bHasFirstAid)
+        {
+            if (ActiveItem != None && ActiveItem.GetSlot() == Slot_PepperSpray)
+            {
+                InternalEquipSlot(Slot_AmmoBandolier);
+                return;
+            }
+            InternalEquipSlot(Slot_PepperSpray);
+            return;
+        }
+        else if (bHasFirstAid)
+        {
+            InternalEquipSlot(Slot_AmmoBandolier);
+            return;
+        }
+    }
 
     InternalEquipSlot(EquipmentSlot(Slot));
 }
@@ -3401,7 +3454,14 @@ state Dead
                 if (Level.GetEngine().EnableDevTools)
                     mplog(self$"--Dead::Fire() ... calling ForceObserverCam");
 
-                ForceObserverCam();
+                if (class'SwatGameInfo'.static.IsSuspectController(self))
+                {
+                    ServerRequestSuspectRespawnView();
+                }
+                else
+                {
+                    ForceObserverCam();
+                }
             }
         }
     }
@@ -3411,7 +3471,14 @@ state Dead
         if (Level.GetEngine().EnableDevTools)
             mplog(self$"--Dead::ForceObserverTimerCallback() ... calling ForceObserverCam");
 
-        ForceObserverCam();
+        if (class'SwatGameInfo'.static.IsSuspectController(self))
+        {
+            ServerRequestSuspectRespawnView();
+        }
+        else
+        {
+            ForceObserverCam();
+        }
     }
 
     function CalcBehindView(out vector CameraLocation, out rotator CameraRotation, float Dist)
@@ -3495,6 +3562,7 @@ simulated private function ClientForceObserverCam()
     {
         SetZoom(false, true);
         HideViewportInternal();
+        RemoveAllCameraEffects();
         if (HasHUDPage())
         {
             GetHUDPage().OnPlayerDied();
@@ -3643,6 +3711,10 @@ state ObserveLocation extends ObserveFromTeamOrLocation
     exec function Fire()
     {
     }
+
+    exec function HideViewport()
+    {
+    }
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -3658,9 +3730,16 @@ simulated function ClientSetEnemyHiddenForTakeover(SwatEnemy Enemy, bool bHide)
 
 simulated function ClientEnterSuspectSelection()
 {
+    if (ForceObserverTimer != None)
+    {
+        ForceObserverTimer.StopTimer();
+    }
+
     if (self == Level.GetLocalPlayerController())
     {
         HideViewportInternal();
+        ClientFlash(1.0, vect(0, 0, 0));
+        RemoveAllCameraEffects();
         if (HasHUDPage())
         {
             GetHUDPage().OnPlayerDied();
@@ -3711,9 +3790,19 @@ private function UpdateSuspectSelectionHUD()
         return;
     }
 
-    Prompt = "Suspect " $ (SPRI.SelectedSuspectIndex + 1) $ "/" $ SPRI.EligibleSuspectCount
-        $ " - " $ TargetEnemy.GetSuspectWeaponSummary()
-        $ "  [Arrow Keys: Cycle | Enter: Take Control]";
+    if (SPRI.bWaitingForSuspectRespawn && SPRI.SuspectRespawnSecondsLeft > 0)
+    {
+        Prompt = "Respawning in " $ SPRI.SuspectRespawnSecondsLeft $ "s - Suspect "
+            $ (SPRI.SelectedSuspectIndex + 1) $ "/" $ SPRI.EligibleSuspectCount
+            $ " - " $ TargetEnemy.GetSuspectWeaponSummary()
+            $ "  [Arrow Keys: Cycle]";
+    }
+    else
+    {
+        Prompt = "Suspect " $ (SPRI.SelectedSuspectIndex + 1) $ "/" $ SPRI.EligibleSuspectCount
+            $ " - " $ TargetEnemy.GetSuspectWeaponSummary()
+            $ "  [Arrow Keys: Cycle | Enter: Take Control]";
+    }
 
     ClientMessage(Prompt, 'SuspectSelectionEvent');
 }
@@ -3747,7 +3836,7 @@ private function SelectSuspectTarget(SwatEnemy TargetEnemy, int TargetIndex, int
     UpdateSuspectSelectionHUD();
 }
 
-function BeginSuspectSelection()
+function BeginSuspectSelection(optional bool bKeepRespawnWait)
 {
     local SwatGameInfo SGI;
     local array<SwatEnemy> Eligible;
@@ -3775,11 +3864,15 @@ function BeginSuspectSelection()
         return;
     }
 
-    SPRI.bWaitingForSuspectRespawn = false;
-    SPRI.SuspectRespawnSecondsLeft = 0;
-    SPRI.RespawnTime = 0;
+    if (!bKeepRespawnWait)
+    {
+        SPRI.bWaitingForSuspectRespawn = false;
+        SPRI.SuspectRespawnSecondsLeft = 0;
+        SPRI.RespawnTime = 0;
+    }
     SPRI.bIsDead = true;
 
+    // Clear any lingering red damage overlay as soon as the suspect selection screen activates
     ClientFlash(1.0, vect(0, 0, 0));
 
     SGI = SwatGameInfo(Level.Game);
@@ -3822,6 +3915,43 @@ function BeginSuspectSelection()
         SPRI.SuspectSelectionWatchTimer.timerDelegate = OnSuspectSelectionWatchTimer;
     }
     SPRI.SuspectSelectionWatchTimer.StartTimer(0.5, true, true);
+}
+
+function ServerRequestSuspectRespawnView()
+{
+    local SwatGameInfo SGI;
+    local SwatPlayerReplicationInfo SPRI;
+
+    if (Level.NetMode == NM_Client || !Level.IsCOOPServer)
+    {
+        return;
+    }
+
+    if (!class'SwatGameInfo'.static.IsSuspectController(self))
+    {
+        return;
+    }
+
+    if (Repo == None || Repo.GuiConfig.SwatGameState != GAMESTATE_MidGame)
+    {
+        return;
+    }
+
+    if (IsInState('SuspectSelection'))
+    {
+        return;
+    }
+
+    SPRI = SwatPlayerReplicationInfo(PlayerReplicationInfo);
+    SGI = SwatGameInfo(Level.Game);
+    if (SGI != None && SGI.HasAnyEligibleSuspects())
+    {
+        BeginSuspectSelection(SPRI != None && SPRI.bWaitingForSuspectRespawn);
+    }
+    else
+    {
+        ForceObserverCam();
+    }
 }
 
 function ServerCycleSuspect(int Direction)
@@ -3910,6 +4040,13 @@ function ServerTakeOverSelectedSuspect()
         return;
     }
 
+    // Disallow taking control while still waiting on the suspect respawn timer
+    if (SPRI.bWaitingForSuspectRespawn)
+    {
+        UpdateSuspectSelectionHUD();
+        return;
+    }
+
     TargetEnemy = SwatEnemy(SPRI.SelectedSuspect);
     if (!SGI.IsEnemyEligibleForTakeover(TargetEnemy))
     {
@@ -3975,6 +4112,56 @@ function ServerReleaseSuspectToSelection()
     if (SGI != None)
     {
         SGI.ReleaseSuspectToSelection(self);
+    }
+}
+
+// Rebindable exec command (and default K key) for a controlled suspect to surrender to officers
+exec function Surrender()
+{
+    if (Pawn != None && Pawn.IsA('NetPlayerCoopSuspects'))
+    {
+        ServerSurrenderSuspect();
+    }
+}
+
+function ServerSurrenderSuspect()
+{
+    local SwatGameInfo SGI;
+
+    if (Level.NetMode == NM_Client || !Level.IsCOOPServer)
+    {
+        return;
+    }
+
+    if (!class'SwatGameInfo'.static.IsSuspectController(self))
+    {
+        return;
+    }
+
+    if (Repo == None || Repo.GuiConfig.SwatGameState != GAMESTATE_MidGame)
+    {
+        return;
+    }
+
+    if (Pawn == None || !Pawn.IsA('NetPlayerCoopSuspects') || SwatPlayer == None)
+    {
+        return;
+    }
+
+    // Allow surrendering even while stunned/non-lethaled, but not while dead, incapacitated, or already being cuffed
+    if (!IsInState('PlayerWalking')
+        || SwatPlayer.Health <= 0
+        || SwatPlayer.IsIncapacitated()
+        || SwatPlayer.IsArrested()
+        || SwatPlayer.IsBeingArrestedNow())
+    {
+        return;
+    }
+
+    SGI = SwatGameInfo(Level.Game);
+    if (SGI != None)
+    {
+        SGI.SurrenderSuspectToAI(self);
     }
 }
 
@@ -4050,8 +4237,8 @@ private function OnSuspectSelectionWatchTimer()
     }
 }
 
-// Called on server when a player-controlled suspect is killed, incapacitated, handcuffed, or voluntarily released
-function OnSuspectControlEnded(Controller Killer, bool bWasIncapacitated, bool bWasArrested, optional bool bVoluntaryRelease)
+// Called on server when a player-controlled suspect is killed, incapacitated, handcuffed, voluntarily released, or surrendered
+function OnSuspectControlEnded(Controller Killer, bool bWasIncapacitated, bool bWasArrested, optional bool bVoluntaryRelease, optional bool bSurrendered)
 {
     local SwatGameInfo SGI;
     local SwatPlayerReplicationInfo SPRI;
@@ -4076,32 +4263,32 @@ function OnSuspectControlEnded(Controller Killer, bool bWasIncapacitated, bool b
 
     SPRI.bIsDead = true;
 
-    // Stop player control immediately for incapacitation or voluntary switch (death uses Dead state, cuffing uses BeingCuffed.PostArrested)
-    if (bWasIncapacitated || bVoluntaryRelease)
-    {
-        if (Pawn != None)
-        {
-            Pawn.Unpossessed();
-            Pawn = None;
-        }
-        SwatPlayer = None;
-        ForceObserverCam();
-    }
-
     if (Repo == None || Repo.GuiConfig.SwatGameState != GAMESTATE_MidGame)
     {
+        if (bWasIncapacitated || bVoluntaryRelease || bSurrendered)
+        {
+            if (Pawn != None)
+            {
+                Pawn.Unpossessed();
+                Pawn = None;
+            }
+            SwatPlayer = None;
+            ForceObserverCam();
+        }
         return;
     }
 
-    DelaySeconds = Max(1, int(SGI.GetSuspectRespawnTime()));
+    if (bSurrendered)
+    {
+        DelaySeconds = Max(1, int(SGI.GetSuspectRespawnTime() * 0.5));
+    }
+    else
+    {
+        DelaySeconds = Max(1, int(SGI.GetSuspectRespawnTime()));
+    }
     SPRI.SuspectRespawnSecondsLeft = DelaySeconds;
     SPRI.bWaitingForSuspectRespawn = true;
     SPRI.RespawnTime = SPRI.SuspectRespawnSecondsLeft;
-
-    if (bVoluntaryRelease)
-    {
-        ClientMessage("Suspect handed back to AI - next suspect in " $ DelaySeconds $ "s", 'SuspectSelectionEvent');
-    }
 
     if (SPRI.SuspectRespawnTimer == None)
     {
@@ -4109,6 +4296,40 @@ function OnSuspectControlEnded(Controller Killer, bool bWasIncapacitated, bool b
         SPRI.SuspectRespawnTimer.timerDelegate = OnSuspectRespawnTimerTick;
     }
     SPRI.SuspectRespawnTimer.StartTimer(1.0, true, true);
+
+    // Stop player control immediately for incapacitation, voluntary switch, or surrender (death uses Dead state, cuffing uses BeingCuffed.PostArrested)
+    if (bWasIncapacitated || bVoluntaryRelease || bSurrendered)
+    {
+        if (Pawn != None)
+        {
+            Pawn.Unpossessed();
+            Pawn = None;
+        }
+        SwatPlayer = None;
+
+        if (bVoluntaryRelease || bSurrendered)
+        {
+            ClientFlash(1.0, vect(0, 0, 0));
+        }
+
+        if (SGI.HasAnyEligibleSuspects())
+        {
+            BeginSuspectSelection(true);
+        }
+        else
+        {
+            ForceObserverCam();
+        }
+    }
+
+    if (bSurrendered)
+    {
+        ClientMessage("You surrendered - next suspect in " $ DelaySeconds $ "s", 'SuspectSelectionEvent');
+    }
+    else if (bVoluntaryRelease)
+    {
+        ClientMessage("Suspect handed back to AI - next suspect in " $ DelaySeconds $ "s", 'SuspectSelectionEvent');
+    }
 }
 
 private function OnSuspectRespawnTimerTick()
@@ -4132,10 +4353,20 @@ private function OnSuspectRespawnTimerTick()
     if (SPRI.SuspectRespawnSecondsLeft > 0)
     {
         SPRI.RespawnTime = SPRI.SuspectRespawnSecondsLeft;
+        if (IsInState('SuspectSelection'))
+        {
+            UpdateSuspectSelectionHUD();
+        }
         return;
     }
 
-    StopSuspectTimers();
+    if (SPRI.SuspectRespawnTimer != None)
+    {
+        SPRI.SuspectRespawnTimer.StopTimer();
+    }
+    SPRI.bWaitingForSuspectRespawn = false;
+    SPRI.SuspectRespawnSecondsLeft = 0;
+    SPRI.RespawnTime = 0;
 
     // Clear any lingering red damage flash once the respawn timer finishes
     ClientFlash(1.0, vect(0, 0, 0));
@@ -4143,10 +4374,19 @@ private function OnSuspectRespawnTimerTick()
     SGI = SwatGameInfo(Level.Game);
     if (SGI != None && SGI.HasAnyEligibleSuspects())
     {
-        BeginSuspectSelection();
+        if (IsInState('SuspectSelection'))
+        {
+            // Already previewing a controllable suspect; keep current selection and enable takeover
+            UpdateSuspectSelectionHUD();
+        }
+        else
+        {
+            BeginSuspectSelection(false);
+        }
     }
     else
     {
+        StopSuspectTimers();
         // No eligible suspects remain; stay out of play watching through the officers' spectator camera
         if (!IsInState('ObserveTeam'))
         {
@@ -4262,6 +4502,10 @@ state SuspectSelection extends ObserveFromTeamOrLocation
     }
 
     exec function Fire()
+    {
+    }
+
+    exec function HideViewport()
     {
     }
 }
@@ -4782,13 +5026,27 @@ state BeingCuffed
             if (Level.GetEngine().EnableDevTools)
                 mplog( self$"::Fire()  in state BeingCuffed... about to ForceObserverCam();" );
 
-            ForceObserverCam();
+            if (class'SwatGameInfo'.static.IsSuspectController(self))
+            {
+                ServerRequestSuspectRespawnView();
+            }
+            else
+            {
+                ForceObserverCam();
+            }
         }
     }
 
     simulated function ForceObserverTimerCallback()
     {
-        ForceObserverCam();
+        if (class'SwatGameInfo'.static.IsSuspectController(self))
+        {
+            ServerRequestSuspectRespawnView();
+        }
+        else
+        {
+            ForceObserverCam();
+        }
     }
 
     function BeginState()
@@ -7084,9 +7342,42 @@ function ClientSetObjectiveVisibility( string ObjectiveName, bool Visible )
     Repo.SetObjectiveVisibility( name(ObjectiveName), Visible );
 }
 
+simulated function ClientBroadcastEffectEvent(  Actor SourceActor,
+                                                String UniqueIdentifier,
+                                                string EffectEvent,
+                                                optional Actor Other,
+                                                optional Material TargetMaterial,
+                                                optional Vector HitLocation,
+                                                optional Rotator HitNormal,
+                                                optional bool PlayOnOther,
+                                                optional bool QueryOnly,
+                                                optional IEffectObserver Observer,
+                                                optional String ReferenceTag )
+{
+    if (class'SwatGameInfo'.static.IsSuspectController(self))
+    {
+        if ((Observer != None && Actor(Observer) != None && Actor(Observer).IsA('HighGroundVolume'))
+            || ReferenceTag ~= "TOC"
+            || ReferenceTag ~= "Sierra1"
+            || ReferenceTag ~= "Sierra2"
+            || ReferenceTag ~= "Sierra 1"
+            || ReferenceTag ~= "Sierra 2")
+        {
+            return;
+        }
+    }
+
+    Super.ClientBroadcastEffectEvent(SourceActor, UniqueIdentifier, EffectEvent, Other, TargetMaterial, HitLocation, HitNormal, PlayOnOther, QueryOnly, Observer, ReferenceTag);
+}
+
 simulated function ClientReportableReportedToTOC( IAmReportableCharacter ReportableCharacter, string inUniqueID, string PlayerTag, string PlayerName )
 {
     local SwatPlayer Player;
+
+    if (class'SwatGameInfo'.static.IsSuspectController(self))
+    {
+        return;
+    }
 
     if( pawn != None )
     {

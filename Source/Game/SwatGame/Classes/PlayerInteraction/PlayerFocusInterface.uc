@@ -9,6 +9,7 @@ class PlayerFocusInterface extends Engine.Actor
 
 import enum ESkeletalRegion from Engine.Actor;
 import enum EMaterialVisualType from Engine.Material;
+import enum EquipmentSlot from Engine.HandheldEquipment;
 
 var const config float                              Range;
 
@@ -454,6 +455,20 @@ function bool ContextMatches(SwatPlayer Player, Actor Target, PlayerInterfaceCon
 					return true;
 				}
 				return false; // PvP FIXME
+				break;
+			case 'FirstAidKitOnOfficer':
+				if (Target != None
+					&& Target.IsA('NetPlayerCoop')
+					&& !Target.IsA('NetPlayerCoopSuspects')
+					&& Player != None
+					&& !Player.IsA('NetPlayerCoopSuspects')
+					&& Player.GetTacticalAidAvailableCount(Slot_AmmoBandolier) > 0
+					&& Pawn(Target) != None
+					&& (!class'Pawn'.static.CheckConscious(Pawn(Target)) || Pawn(Target).Health <= 0 || SwatPawn(Target).IsIncapacitated()))
+				{
+					return true;
+				}
+				return false;
 				break;
 		}
 	}

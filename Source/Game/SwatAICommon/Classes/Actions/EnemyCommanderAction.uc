@@ -337,6 +337,16 @@ function ResumeFromPlayerTakeover(bool bHasOriginalPost, vector OriginalPostLoc,
 	}
 }
 
+// Forces a suspect handed back from player control to immediately drop weapons, kneel with hands up, and stay surrendered
+function ForceSurrenderFromPlayerTakeover()
+{
+	RestoreIdleGoalAfterTakeover();
+
+	// Drop morale far below LeaveCompliantStateMoraleThreshold so the surrendered suspect stays reliably compliant
+	ChangeMorale(-1000.0, "Player Surrendered", true);
+	PostComplianceGoal();
+}
+
 // prevent the AI from doing anything
 function DisableAI()
 {

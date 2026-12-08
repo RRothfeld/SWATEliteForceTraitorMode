@@ -479,6 +479,7 @@ simulated event BecomeRagdoll()
     // Set some flags if this is our first local ragdoll.
     if (!bHasRagdolledLocally)
     {
+        DisableCollisionAvoidance();
         bHasRagdolledLocally = true;
         bReplicateMovement = false;
         // Contrary to the obvious, the bUseCompressedPosition flag is what
@@ -720,6 +721,11 @@ simulated function PlayDying( class<DamageType> DamageType, vector HitLoc, vecto
 // Called by the DeadPawnTearOffTimer when the timer fires.
 function TearOffPawn()
 {
+    // Keep COOP officer and suspect corpses net-relevant so they remain targetable for First Aid Kit revival and TOC reporting
+    if (Level.IsPlayingCOOP && IsA('NetPlayerCoop'))
+    {
+        return;
+    }
     bTearOff = true;
 }
 

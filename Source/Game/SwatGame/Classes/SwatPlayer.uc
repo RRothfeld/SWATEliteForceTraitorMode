@@ -1219,6 +1219,21 @@ function ServerRequestQualify( Actor DefaultFireFocusActor )
 
         if ( theEquipment.IsA( 'Toolkit' ) && !theNetPlayer.CanBeUnarrestedNow() )
             return;
+
+        if ( theEquipment.IsA( 'FirstAidKit' ) )
+        {
+            if ( IsA('NetPlayerCoopSuspects')
+                || !theNetPlayer.IsA('NetPlayerCoop')
+                || theNetPlayer.IsA('NetPlayerCoopSuspects')
+                || (class'Pawn'.static.CheckConscious(theNetPlayer) && theNetPlayer.Health > 0 && !theNetPlayer.IsIncapacitated()) )
+            {
+                return;
+            }
+        }
+    }
+    else if ( theEquipment.IsA( 'FirstAidKit' ) )
+    {
+        return;
     }
 
     theSwatAI = SwatAI( DefaultFireFocusActor );
@@ -3945,7 +3960,7 @@ function BroadcastReportableReportedToTOC( IAmReportableCharacter ReportableChar
     for ( i = Level.ControllerList; i != None; i = i.NextController )
     {
         current = SwatGamePlayerController( i );
-        if ( current != None )
+        if ( current != None && !class'SwatGameInfo'.static.IsSuspectController( current ) )
         {
             log( self$"::BroadcastReportableReportedToTOC( "$ReportableCharacter$", "$inUniqueID$" ), current = "$current$", PlayerTag = "$PlayerTag$", PlayerName = "$PlayerName );
             current.ClientReportableReportedToTOC( ReportableCharacter, inUniqueID, PlayerTag, PlayerName );
@@ -4014,12 +4029,15 @@ simulated function OnEffectStopped(Actor inStoppedEffect, bool Completed)
 
     if (Completed)
     {
-        EffectEventName = CurrentReportableCharacter.GetEffectEventForReportResponseFromTOC();
-        if (EffectEventName != '')
+        if (!class'SwatGameInfo'.static.IsSuspectController(SwatGamePlayerController(Level.GetLocalPlayerController())))
         {
-            log("TOC is responding with "$EffectEventName);
-            TriggerEffectEvent(EffectEventName, Actor(CurrentReportableCharacter),
-                , , , , , , 'TOC');
+            EffectEventName = CurrentReportableCharacter.GetEffectEventForReportResponseFromTOC();
+            if (EffectEventName != '')
+            {
+                log("TOC is responding with "$EffectEventName);
+                TriggerEffectEvent(EffectEventName, Actor(CurrentReportableCharacter),
+                    , , , , , , 'TOC');
+            }
         }
     }
 

@@ -2466,7 +2466,10 @@ function Killed( Controller Killer, Controller Killed, Pawn KilledPawn, class<Da
 {
     Super.Killed( Killer, Killed, KilledPawn, damageType );
 
-    SwatPlayerReplicationInfo(Killed.PlayerReplicationInfo).COOPPlayerStatus = STATUS_Incapacitated;
+    if ( Killed != None && SwatPlayerReplicationInfo(Killed.PlayerReplicationInfo) != None )
+    {
+        SwatPlayerReplicationInfo(Killed.PlayerReplicationInfo).COOPPlayerStatus = STATUS_Incapacitated;
+    }
 }
 
 
@@ -3320,6 +3323,38 @@ function ReleaseSuspectToSelection(SwatGamePlayerController PC)
     PC.OnSuspectControlEnded(None, false, false, true);
 }
 
+// Hands a controlled suspect back to AI in a surrendered (compliant) state and applies half the respawn timer
+function SurrenderSuspectToAI(SwatGamePlayerController PC)
+{
+    local NetPlayerCoopSuspects SuspectPawn;
+
+    if (PC == None || !Level.IsCOOPServer)
+    {
+        return;
+    }
+
+    SuspectPawn = NetPlayerCoopSuspects(PC.Pawn);
+    if (SuspectPawn == None)
+    {
+        return;
+    }
+
+    // Disable proxy pawn collision first so LinkedEnemy.SetLocation() is never blocked by SuspectPawn
+    SuspectPawn.SetCollision(false, false, false);
+    SuspectPawn.bCollideWorld = false;
+
+    SuspectPawn.SurrenderControlToAI();
+
+    PC.Pawn.Unpossessed();
+    PC.Pawn = None;
+    PC.SwatPlayer = None;
+
+    SuspectPawn.Destroy();
+
+    // Reward surrendering with half the normal respawn delay
+    PC.OnSuspectControlEnded(None, false, false, true, true);
+}
+
 ///////////////////////////////////////////////////////////////////////////////
 
 
@@ -3750,6 +3785,297 @@ function CampaignStats_TrackEvidenceSecured()
 
   Campaign = Repo.GetCampaign();
   Campaign.EvidenceSecured++;
+}
+
+private function Pawn TrySpawnRevivedOfficer(class<Pawn> SpawnClass, vector CorpseLoc, rotator BaseRot, Pawn Reviver)
+{
+    local Pawn Spawned;
+    local vector Origin, Candidate, EyeStart, Dir;
+    local float StandingZ, Dist, Angle;
+    local int r, i, z;
+    local float ZOffsets[4];
+    local float Radii[3];
+
+    StandingZ = CorpseLoc.Z + 40.0;
+    if (Reviver != None && Abs(Reviver.Location.Z - CorpseLoc.Z) < 96.0)
+    {
+        StandingZ = Reviver.Location.Z + FMax(0.0, Reviver.default.CollisionHeight - Reviver.CollisionHeight);
+    }
+
+    ZOffsets[0] = 0.0;
+    ZOffsets[1] = 16.0;
+    ZOffsets[2] = 32.0;
+    ZOffsets[3] = -16.0;
+
+    // 1. Try directly above the corpse at standing pawn Z
+    Origin = CorpseLoc;
+    Origin.Z = StandingZ;
+    for (z = 0; z < 4; ++z)
+    {
+        Spawned = Spawn(SpawnClass, , 'Player', Origin + vect(0, 0, 1) * ZOffsets[z], BaseRot);
+        if (Spawned != None)
+        {
+            return Spawned;
+        }
+    }
+
+    // 2. Try points nudged from the corpse toward the reviver (moves away from walls/furniture the body fell against)
+    if (Reviver != None)
+    {
+        Dir = Reviver.Location - CorpseLoc;
+        Dir.Z = 0.0;
+        if (VSize(Dir) > 4.0)
+        {
+            Dir = Normal(Dir);
+            for (r = 1; r <= 3; ++r)
+            {
+                Candidate = Origin + Dir * (r * 20.0);
+                if (FastTrace(Candidate, Origin))
+                {
+                    Spawned = Spawn(SpawnClass, , 'Player', Candidate, BaseRot);
+                    if (Spawned != None)
+                    {
+                        return Spawned;
+                    }
+                }
+            }
+        }
+    }
+
+    // 3. Search concentric rings around the corpse (staying in line-of-sight so we never spawn through a wall)
+    Radii[0] = 32.0;
+    Radii[1] = 56.0;
+    Radii[2] = 84.0;
+    EyeStart = Origin;
+    for (r = 0; r < 3; ++r)
+    {
+        Dist = Radii[r];
+        for (i = 0; i < 8; ++i)
+        {
+            Angle = i * 0.78539816; // pi/4 (45 degree steps)
+            Dir.X = Cos(Angle);
+            Dir.Y = Sin(Angle);
+            Dir.Z = 0.0;
+            Candidate = Origin + Dir * Dist;
+            if (FastTrace(Candidate, EyeStart))
+            {
+                Spawned = Spawn(SpawnClass, , 'Player', Candidate, BaseRot);
+                if (Spawned != None)
+                {
+                    return Spawned;
+                }
+                Spawned = Spawn(SpawnClass, , 'Player', Candidate + vect(0, 0, 20), BaseRot);
+                if (Spawned != None)
+                {
+                    return Spawned;
+                }
+            }
+        }
+    }
+
+    // 4. Search concentric rings around the reviver (prioritizing space behind/beside the reviver in the same room)
+    if (Reviver != None)
+    {
+        Origin = Reviver.Location;
+        Origin.Z = StandingZ;
+        EyeStart = Origin;
+
+        // First try directly behind the reviver (the path they walked in from)
+        Dir = -vector(Reviver.Rotation);
+        Dir.Z = 0.0;
+        if (VSize(Dir) > 0.01)
+        {
+            Dir = Normal(Dir);
+            for (r = 0; r < 3; ++r)
+            {
+                Candidate = Origin + Dir * (52.0 + r * 24.0);
+                if (FastTrace(Candidate, EyeStart))
+                {
+                    Spawned = Spawn(SpawnClass, , 'Player', Candidate, BaseRot);
+                    if (Spawned != None)
+                    {
+                        return Spawned;
+                    }
+                }
+            }
+        }
+
+        for (r = 1; r < 3; ++r)
+        {
+            Dist = Radii[r];
+            for (i = 0; i < 8; ++i)
+            {
+                Angle = i * 0.78539816;
+                Dir.X = Cos(Angle);
+                Dir.Y = Sin(Angle);
+                Dir.Z = 0.0;
+                Candidate = Origin + Dir * Dist;
+                if (FastTrace(Candidate, EyeStart))
+                {
+                    Spawned = Spawn(SpawnClass, , 'Player', Candidate, BaseRot);
+                    if (Spawned != None)
+                    {
+                        return Spawned;
+                    }
+                    Spawned = Spawn(SpawnClass, , 'Player', Candidate + vect(0, 0, 20), BaseRot);
+                    if (Spawned != None)
+                    {
+                        return Spawned;
+                    }
+                }
+            }
+        }
+    }
+
+    return None;
+}
+
+function bool ReviveOfficer(Pawn Reviver, Pawn DownedPawn)
+{
+    local Controller C;
+    local SwatGamePlayerController DownedPC;
+    local SwatPlayerReplicationInfo SPRI;
+    local NetPlayer DownedNet;
+    local Pawn NewPawn;
+    local class<Pawn> SpawnClass;
+    local vector ReviveLoc;
+    local rotator ReviveRot;
+    local SwatMPStartPoint FallbackSpot;
+    local string ReviverName, RevivedName;
+
+    if (Level.NetMode == NM_Client || !Level.IsCOOPServer)
+    {
+        return false;
+    }
+
+    if (Repo == None || Repo.GuiConfig.SwatGameState != GAMESTATE_MidGame)
+    {
+        return false;
+    }
+
+    DownedNet = NetPlayer(DownedPawn);
+    if (DownedNet == None || !DownedNet.IsA('NetPlayerCoop') || DownedNet.IsA('NetPlayerCoopSuspects'))
+    {
+        return false;
+    }
+
+    if (class'Pawn'.static.CheckConscious(DownedPawn) && DownedPawn.Health > 0 && !SwatPawn(DownedPawn).IsIncapacitated())
+    {
+        return false;
+    }
+
+    // Locate the downed officer's PlayerController via SwatPlayerID
+    for (C = Level.ControllerList; C != None; C = C.NextController)
+    {
+        DownedPC = SwatGamePlayerController(C);
+        if (DownedPC != None && DownedPC.SwatPlayerID == DownedNet.SwatPlayerID)
+        {
+            break;
+        }
+        DownedPC = None;
+    }
+
+    if (DownedPC == None || IsSuspectController(DownedPC))
+    {
+        return false;
+    }
+
+    // Prevent double-revival if the player already has a living pawn
+    if (DownedPC.Pawn != None && DownedPC.Pawn != DownedPawn && class'Pawn'.static.CheckConscious(DownedPC.Pawn) && DownedPC.Pawn.Health > 0)
+    {
+        return false;
+    }
+
+    ReviveLoc = DownedPawn.Location;
+    ReviveRot = DownedPawn.Rotation;
+    ReviveRot.Pitch = 0;
+    ReviveRot.Roll = 0;
+
+    // Disable collision and hide the old corpse first (keep it alive briefly so we can copy remaining loadout to NewPawn)
+    DownedPawn.DisableCollisionAvoidance();
+    DownedPawn.SetCollision(false, false, false);
+    DownedPawn.bCollideWorld = false;
+    DownedPawn.bHidden = true;
+
+    if (DownedPC.PlayerReplicationInfo != None && DownedPC.PlayerReplicationInfo.Team != None)
+    {
+        SpawnClass = DownedPC.PlayerReplicationInfo.Team.DefaultPlayerClass;
+    }
+    if (SpawnClass == None)
+    {
+        SpawnClass = GetDefaultPlayerClass(DownedPC);
+    }
+
+    // Spawn at the fallen officer's location using standing height + nearby same-room fallbacks
+    NewPawn = TrySpawnRevivedOfficer(SpawnClass, ReviveLoc, ReviveRot, Reviver);
+    if (NewPawn == None && GameMode != None)
+    {
+        FallbackSpot = GameMode.FindNetPlayerStart(DownedPC);
+        if (FallbackSpot != None)
+        {
+            NewPawn = Spawn(SpawnClass, , 'Player', FallbackSpot.Location, FallbackSpot.Rotation);
+        }
+    }
+
+    if (NewPawn == None)
+    {
+        log("ReviveOfficer: Failed to spawn revived officer pawn for " $ DownedPC);
+        DownedPawn.Destroy();
+        return false;
+    }
+
+    NetPlayer(NewPawn).SwatPlayerID = DownedPC.SwatPlayerID;
+    NewPawn.LastStartTime = Level.TimeSeconds;
+    DownedPC.PreviousPawnClass = NewPawn.Class;
+    DownedPC.Pawn = NewPawn;
+    DownedPC.Possess(NewPawn);
+    DownedPC.PawnClass = NewPawn.Class;
+
+    if (DownedPC.PlayerReplicationInfo != None && NetTeam(DownedPC.PlayerReplicationInfo.Team) != None)
+    {
+        SetPlayerTeam(DownedPC, NetTeam(DownedPC.PlayerReplicationInfo.Team).GetTeamNumber(), true);
+    }
+
+    DownedPC.ClientSetRotation(NewPawn.Rotation);
+    AddDefaultInventory(NewPawn);
+
+    // Restore whatever ammo and tactical aids the officer had left when downed, then remove the corpse
+    if (NetPlayerCoop(NewPawn) != None && SwatPlayer(DownedPawn) != None)
+    {
+        NetPlayerCoop(NewPawn).CopyRemainingLoadoutFrom(SwatPlayer(DownedPawn));
+    }
+    DownedPawn.Destroy();
+
+    SPRI = SwatPlayerReplicationInfo(DownedPC.PlayerReplicationInfo);
+    if (SPRI != None)
+    {
+        SPRI.bIsDead = false;
+        SPRI.COOPPlayerStatus = STATUS_Healthy;
+    }
+
+    DownedPC.ClientFlash(1.0, vect(0, 0, 0));
+    DownedPC.SetViewTarget(NewPawn);
+    DownedPC.ClientSetViewTarget(NewPawn);
+
+    if (Reviver != None)
+    {
+        ReviverName = Reviver.GetHumanReadableName();
+    }
+    else
+    {
+        ReviverName = "Officer";
+    }
+    if (SPRI != None)
+    {
+        RevivedName = SPRI.PlayerName;
+    }
+    else
+    {
+        RevivedName = NewPawn.GetHumanReadableName();
+    }
+
+    Broadcast(Reviver, ReviverName $ " revived " $ RevivedName $ " with a First Aid Kit.", 'CoopMessage');
+    return true;
 }
 
 ////////////////////////////////////////////////////////////////////////////////////

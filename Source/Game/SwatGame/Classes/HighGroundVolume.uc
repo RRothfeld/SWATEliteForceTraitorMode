@@ -296,9 +296,19 @@ simulated function OnEffectStarted(Actor inStartedEffect)
 
 simulated function OnEffectStopped(Actor inStoppedEffect, bool Completed)
 {
+    local SwatPlayer AnyPlayer;
+
     if (Completed)
     {
-        GetAnySwatPlayer().TriggerEffectEvent('RepliedAcknowledged', , , , , , , , 'TOC');
+        if (class'SwatGameInfo'.static.IsSuspectController(SwatGamePlayerController(Level.GetLocalPlayerController())))
+        {
+            return;
+        }
+        AnyPlayer = GetAnySwatPlayer();
+        if (AnyPlayer != None)
+        {
+            AnyPlayer.TriggerEffectEvent('RepliedAcknowledged', , , , , , , , 'TOC');
+        }
     }
 }
 
@@ -307,9 +317,20 @@ simulated function OnEffectInitialized(Actor inInitializedEffect);
 simulated function SwatPlayer GetAnySwatPlayer()
 {
     local SwatPlayer Player;
+    local SwatPlayer Fallback;
 
     foreach AllActors(class 'SwatPlayer', Player)
-        return Player;
+    {
+        if (!Player.IsA('NetPlayerCoopSuspects'))
+        {
+            return Player;
+        }
+        if (Fallback == None)
+        {
+            Fallback = Player;
+        }
+    }
+    return Fallback;
 }
 
 // Event triggers, possible things that a highground volume might be interested in

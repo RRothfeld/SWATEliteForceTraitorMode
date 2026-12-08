@@ -515,7 +515,7 @@ protected function DisableSensingSystems()
 	DisableSenses(true);
 }
 
-private function PostComplianceGoal()
+protected function PostComplianceGoal()
 {
 	// if we haven't already complied
 	if (! ISwatAI(m_Pawn).IsCompliant())
