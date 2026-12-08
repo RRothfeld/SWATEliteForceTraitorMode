@@ -164,6 +164,7 @@ function COOPTeamBoxOnChange(GUIComponent Sender)
 defaultproperties
 {
 	OnActivate=InternalOnActivate
+	bAutoAspectRatio=false
     Ready="[c=00FF00]Ready"
     NotReady="[c=FF0000]Not Ready"
     HealthyString="Healthy"
