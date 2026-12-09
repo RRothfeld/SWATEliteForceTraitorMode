@@ -23,7 +23,7 @@ function InitComponent(GUIComponent MyOwner)
 //pass an optional second param to explicitly set the display time
 function MessageRecieved( String MsgText, optional float DisplayTime )
 {
-    Caption = MsgText;
+    SetCaption(MsgText);
     Show();
     
     if( DisplayTime == 0 )
@@ -34,7 +34,7 @@ function MessageRecieved( String MsgText, optional float DisplayTime )
 
 function ClearDisplay()
 {
-    Caption = "";
+    SetCaption("");
     Hide();
 }
 

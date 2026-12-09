@@ -671,6 +671,7 @@ function bool OnMessageRecieved( String Msg, Name Type )
             if( Msg != "" )
             {
                 ImportantMessageDisplays[eIMDType.IMD_RespawnMessages].bMultiLine = true;
+                ImportantMessageDisplays[eIMDType.IMD_RespawnMessages].bAllowHTMLTextFormatting = true;
                 ImportantMessageDisplays[eIMDType.IMD_RespawnMessages].MessageRecieved( FormatSuspectSelectionDisplay( Msg ), -1.0 );
             }
             else
@@ -728,8 +729,8 @@ private function string FormatSuspectSelectionDisplay(string BaseMsg)
     SurrenderKey = GetPrimaryKeyForBinding("Surrender", "K");
 
     return BaseMsg
-        $ "|[" $ LockKey $ "] Lock/Unlock Doors  -  [" $ SurrenderKey $ "] Surrender (halves respawn timer)"
-        $ "|[Enter] Switch Suspect (while alive)";
+        $ "  [c=666666]|  [c=FFE066]" $ LockKey $ " [c=CCCCCC]Lock/Unlock Doors"
+        $ "  [c=666666]|  [c=FFE066]" $ SurrenderKey $ " [c=CCCCCC]Surrender (halves respawn)";
 }
 
 function UpdateTimers()

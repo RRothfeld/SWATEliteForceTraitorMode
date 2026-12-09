@@ -165,6 +165,29 @@ final private function HighGroundCondition QueueExtract()
     return returnType;
 }
 
+// Treat player-controlled suspects (NetPlayerCoopSuspects) as SwatEnemy rather than SwatPlayer for HighGround/Sniper callouts
+final private function bool MatchesActorType( Actor Target, Name RequiredType )
+{
+    if ( Target == None )
+    {
+        return false;
+    }
+
+    if ( Target.IsA( 'NetPlayerCoopSuspects' ) )
+    {
+        if ( RequiredType == 'SwatPlayer' || RequiredType == 'NetPlayer' || RequiredType == 'NetPlayerCoop' || RequiredType == 'SwatOfficer' )
+        {
+            return false;
+        }
+        if ( RequiredType == 'SwatEnemy' )
+        {
+            return true;
+        }
+    }
+
+    return Target.IsA( RequiredType );
+}
+
 // Return a HighGroundCondition if found in the Conditions array
 final private function HighGroundCondition FindCondition( Actor inSubject, Name inAction, Actor inObject )
 {
@@ -173,9 +196,9 @@ final private function HighGroundCondition FindCondition( Actor inSubject, Name 
 
     for ( ct = 0; ct < Conditions.Length; ct ++ )
     {
-        if ( inSubject.IsA( Conditions[ct].Subject ) && inAction == Conditions[ct].Action )
+        if ( MatchesActorType( inSubject, Conditions[ct].Subject ) && inAction == Conditions[ct].Action )
         {
-            if ( inObject == None || ( inObject.IsA( Conditions[ct].Object ) ) )
+            if ( inObject == None || MatchesActorType( inObject, Conditions[ct].Object ) )
             {
                 // TODO: handle archetypes
                 /*if ( Conditions[ct].Archetype != '' )

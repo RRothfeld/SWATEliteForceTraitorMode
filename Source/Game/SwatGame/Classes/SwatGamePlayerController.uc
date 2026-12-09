@@ -1105,10 +1105,11 @@ simulated function ServerViewportActivate(name StateName, Actor ControllableView
 
 simulated function ServerViewportDeactivate()
 {
-    if (IsInState('ControllingViewport'))
+    if (IsInState('ControllingViewport') || IsInState('ControllingSniperViewport'))
     {
-        EndState();
+        GotoState('PlayerWalking');
     }
+    ActiveViewport = None;
 }
 
 // Set the activate viewport and pipe commands into it
@@ -1824,23 +1825,28 @@ ignores ActivateViewport;
 
     simulated function EndState()
     {
-        Pawn.SetPhysics(PHYS_Walking);
-        ActiveViewport.OnEndControlling();
-
-        // Not necessary to do this if we are the server
-        if(Repo.GuiConfig.SwatGameRole != GAMEROLE_MP_Host)
+        if (Pawn != None)
         {
-          Global.ActivateViewport( None );
+            Pawn.SetPhysics(PHYS_Walking);
+        }
+        if (ActiveViewport != None)
+        {
+            ActiveViewport.OnEndControlling();
+        }
+
+        // Clear ActiveViewport on both host and clients so reticle and focus/use interfaces resume immediately
+        if (Repo.GuiConfig.SwatGameRole != GAMEROLE_MP_Host)
+        {
+            Global.ActivateViewport( None );
+        }
+        else
+        {
+            ActiveViewport = None;
         }
 
         bControlViewport = 0;
 
         SetPlayerCommandInterfaceTeam(TeamSelectedBeforeControllingOfficerViewport);
-
-        if(Repo.GuiConfig.SwatGameRole == GAMEROLE_MP_Host)
-        {
-          GotoState('PlayerWalking');
-        }
     }
 
     simulated function PlayerTick(float DeltaTime)
@@ -3772,33 +3778,32 @@ function StopSuspectTimers()
     SPRI.RespawnTime = 0;
 }
 
-private function GetSuspectViewTargets(SwatGameInfo SGI, out array<Pawn> OutTargets, out bool bControllableList)
+private function bool GetSuspectViewTargets(SwatGameInfo SGI, out array<Pawn> OutTargets)
 {
     local array<SwatEnemy> Eligible;
     local int i;
 
     OutTargets.Remove(0, OutTargets.Length);
-    bControllableList = false;
 
     if (SGI == None)
     {
-        return;
+        return false;
     }
 
     SGI.GetEligibleSuspects(Eligible);
     if (Eligible.Length > 0)
     {
-        bControllableList = true;
         for (i = 0; i < Eligible.Length; ++i)
         {
             OutTargets[OutTargets.Length] = Eligible[i];
         }
-        return;
+        return true;
     }
 
     // No free AI suspects available; follow any living/unarrested suspects (e.g. controlled by another suspect player)
     // instead of handing the camera over to officers' helmet cameras
     SGI.GetSpectatableSuspects(OutTargets);
+    return false;
 }
 
 private function UpdateSuspectSelectionHUD()
@@ -3830,16 +3835,16 @@ private function UpdateSuspectSelectionHUD()
     {
         if (SPRI.bWaitingForSuspectRespawn && SPRI.SuspectRespawnSecondsLeft > 0)
         {
-            Prompt = "Respawning in " $ SPRI.SuspectRespawnSecondsLeft $ "s - Suspect "
+            Prompt = "[c=FFFFFF][b]Respawning in " $ SPRI.SuspectRespawnSecondsLeft $ "s - Suspect "
                 $ (SPRI.SelectedSuspectIndex + 1) $ "/" $ SPRI.EligibleSuspectCount
-                $ " - " $ TargetEnemy.GetSuspectWeaponSummary()
-                $ "  [Arrow Keys: Cycle]";
+                $ " - " $ TargetEnemy.GetSuspectWeaponSummary() $ "[\\b]"
+                $ "  [c=666666]|  [c=FFE066]Arrow Keys [c=CCCCCC]Cycle";
         }
         else
         {
-            Prompt = "Suspect " $ (SPRI.SelectedSuspectIndex + 1) $ "/" $ SPRI.EligibleSuspectCount
-                $ " - " $ TargetEnemy.GetSuspectWeaponSummary()
-                $ "  [Arrow Keys: Cycle / Enter: Take Control]";
+            Prompt = "[c=FFFFFF][b]Suspect " $ (SPRI.SelectedSuspectIndex + 1) $ "/" $ SPRI.EligibleSuspectCount
+                $ " - " $ TargetEnemy.GetSuspectWeaponSummary() $ "[\\b]"
+                $ "  [c=666666]|  [c=FFE066]Arrow Keys [c=CCCCCC]Cycle  [c=666666]|  [c=FFE066]Enter [c=CCCCCC]Take Control / Switch";
         }
     }
     else
@@ -3862,9 +3867,11 @@ private function UpdateSuspectSelectionHUD()
             Prompt = Prompt $ " - No free suspects";
         }
 
+        Prompt = "[c=FFFFFF][b]" $ Prompt $ "[\\b]";
+
         if (SPRI.EligibleSuspectCount > 1)
         {
-            Prompt = Prompt $ "  [Arrow Keys: Cycle]";
+            Prompt = Prompt $ "  [c=666666]|  [c=FFE066]Arrow Keys [c=CCCCCC]Cycle";
         }
     }
 
@@ -3904,7 +3911,6 @@ function BeginSuspectSelection(optional bool bKeepRespawnWait)
 {
     local SwatGameInfo SGI;
     local array<Pawn> Targets;
-    local bool bControllableList;
     local SwatPlayerReplicationInfo SPRI;
     local int i;
 
@@ -3947,7 +3953,7 @@ function BeginSuspectSelection(optional bool bKeepRespawnWait)
         return;
     }
 
-    GetSuspectViewTargets(SGI, Targets, bControllableList);
+    GetSuspectViewTargets(SGI, Targets);
     if (Targets.Length == 0)
     {
         SPRI.SelectedSuspect = None;
@@ -4024,7 +4030,6 @@ function ServerCycleSuspect(int Direction)
     local SwatGameInfo SGI;
     local SwatPlayerReplicationInfo SPRI;
     local array<Pawn> Targets;
-    local bool bControllableList;
     local int CurrentIndex, NewIndex, i;
 
     if (Level.NetMode == NM_Client || !IsInState('SuspectSelection'))
@@ -4040,7 +4045,7 @@ function ServerCycleSuspect(int Direction)
         return;
     }
 
-    GetSuspectViewTargets(SGI, Targets, bControllableList);
+    GetSuspectViewTargets(SGI, Targets);
     if (Targets.Length == 0)
     {
         SPRI.SelectedSuspect = None;
@@ -4243,7 +4248,6 @@ private function OnSuspectSelectionWatchTimer()
     local SwatGameInfo SGI;
     local SwatPlayerReplicationInfo SPRI;
     local array<Pawn> Targets;
-    local bool bControllableList;
     local int i, FoundIndex;
 
     SPRI = SwatPlayerReplicationInfo(PlayerReplicationInfo);
@@ -4267,7 +4271,7 @@ private function OnSuspectSelectionWatchTimer()
         return;
     }
 
-    GetSuspectViewTargets(SGI, Targets, bControllableList);
+    GetSuspectViewTargets(SGI, Targets);
     if (Targets.Length == 0)
     {
         SPRI.SelectedSuspect = None;
@@ -4398,11 +4402,11 @@ function OnSuspectControlEnded(Controller Killer, bool bWasIncapacitated, bool b
 
     if (bSurrendered)
     {
-        ClientMessage("You surrendered - next suspect in " $ DelaySeconds $ "s", 'SuspectSelectionEvent');
+        ClientMessage("[c=FFFFFF][b]You surrendered - next suspect in " $ DelaySeconds $ "s[\\b]", 'SuspectSelectionEvent');
     }
     else if (bVoluntaryRelease)
     {
-        ClientMessage("Suspect handed back to AI - next suspect in " $ DelaySeconds $ "s", 'SuspectSelectionEvent');
+        ClientMessage("[c=FFFFFF][b]Suspect handed back to AI - next suspect in " $ DelaySeconds $ "s[\\b]", 'SuspectSelectionEvent');
     }
 }
 
