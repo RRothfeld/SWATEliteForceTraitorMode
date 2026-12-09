@@ -40,6 +40,11 @@ simulated function bool CanUseOnOtherNow(Actor Target)
 
 simulated function UsedHook()
 {
+	if (ThirdPersonModel != None)
+	{
+		ThirdPersonModel.TriggerEffectEvent('ReviveCompleted');
+	}
+
 	if (FirstPersonModel != None)
 	{
 		FirstPersonModel.Hide();

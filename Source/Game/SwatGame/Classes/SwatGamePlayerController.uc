@@ -3772,10 +3772,42 @@ function StopSuspectTimers()
     SPRI.RespawnTime = 0;
 }
 
+private function GetSuspectViewTargets(SwatGameInfo SGI, out array<Pawn> OutTargets, out bool bControllableList)
+{
+    local array<SwatEnemy> Eligible;
+    local int i;
+
+    OutTargets.Remove(0, OutTargets.Length);
+    bControllableList = false;
+
+    if (SGI == None)
+    {
+        return;
+    }
+
+    SGI.GetEligibleSuspects(Eligible);
+    if (Eligible.Length > 0)
+    {
+        bControllableList = true;
+        for (i = 0; i < Eligible.Length; ++i)
+        {
+            OutTargets[OutTargets.Length] = Eligible[i];
+        }
+        return;
+    }
+
+    // No free AI suspects available; follow any living/unarrested suspects (e.g. controlled by another suspect player)
+    // instead of handing the camera over to officers' helmet cameras
+    SGI.GetSpectatableSuspects(OutTargets);
+}
+
 private function UpdateSuspectSelectionHUD()
 {
+    local SwatGameInfo SGI;
     local SwatPlayerReplicationInfo SPRI;
+    local Pawn TargetPawn;
     local SwatEnemy TargetEnemy;
+    local NetPlayerCoopSuspects PlayerSuspect;
     local string Prompt;
 
     SPRI = SwatPlayerReplicationInfo(PlayerReplicationInfo);
@@ -3784,52 +3816,84 @@ private function UpdateSuspectSelectionHUD()
         return;
     }
 
-    TargetEnemy = SwatEnemy(SPRI.SelectedSuspect);
-    if (TargetEnemy == None)
+    TargetPawn = SPRI.SelectedSuspect;
+    if (TargetPawn == None)
     {
         return;
     }
 
-    if (SPRI.bWaitingForSuspectRespawn && SPRI.SuspectRespawnSecondsLeft > 0)
+    SGI = SwatGameInfo(Level.Game);
+    TargetEnemy = SwatEnemy(TargetPawn);
+    PlayerSuspect = NetPlayerCoopSuspects(TargetPawn);
+
+    if (TargetEnemy != None && SGI != None && SGI.IsEnemyEligibleForTakeover(TargetEnemy))
     {
-        Prompt = "Respawning in " $ SPRI.SuspectRespawnSecondsLeft $ "s - Suspect "
-            $ (SPRI.SelectedSuspectIndex + 1) $ "/" $ SPRI.EligibleSuspectCount
-            $ " - " $ TargetEnemy.GetSuspectWeaponSummary()
-            $ "  [Arrow Keys: Cycle]";
+        if (SPRI.bWaitingForSuspectRespawn && SPRI.SuspectRespawnSecondsLeft > 0)
+        {
+            Prompt = "Respawning in " $ SPRI.SuspectRespawnSecondsLeft $ "s - Suspect "
+                $ (SPRI.SelectedSuspectIndex + 1) $ "/" $ SPRI.EligibleSuspectCount
+                $ " - " $ TargetEnemy.GetSuspectWeaponSummary()
+                $ "  [Arrow Keys: Cycle]";
+        }
+        else
+        {
+            Prompt = "Suspect " $ (SPRI.SelectedSuspectIndex + 1) $ "/" $ SPRI.EligibleSuspectCount
+                $ " - " $ TargetEnemy.GetSuspectWeaponSummary()
+                $ "  [Arrow Keys: Cycle / Enter: Take Control]";
+        }
     }
     else
     {
-        Prompt = "Suspect " $ (SPRI.SelectedSuspectIndex + 1) $ "/" $ SPRI.EligibleSuspectCount
-            $ " - " $ TargetEnemy.GetSuspectWeaponSummary()
-            $ "  [Arrow Keys: Cycle | Enter: Take Control]";
+        if (PlayerSuspect != None)
+        {
+            Prompt = "Following " $ PlayerSuspect.GetSuspectChatDisplayName() $ " (In Use)";
+        }
+        else
+        {
+            Prompt = "Following Suspect " $ (SPRI.SelectedSuspectIndex + 1) $ "/" $ SPRI.EligibleSuspectCount $ " (Unavailable)";
+        }
+
+        if (SPRI.bWaitingForSuspectRespawn && SPRI.SuspectRespawnSecondsLeft > 0)
+        {
+            Prompt = "Respawning in " $ SPRI.SuspectRespawnSecondsLeft $ "s - " $ Prompt;
+        }
+        else
+        {
+            Prompt = Prompt $ " - No free suspects";
+        }
+
+        if (SPRI.EligibleSuspectCount > 1)
+        {
+            Prompt = Prompt $ "  [Arrow Keys: Cycle]";
+        }
     }
 
     ClientMessage(Prompt, 'SuspectSelectionEvent');
 }
 
-private function SelectSuspectTarget(SwatEnemy TargetEnemy, int TargetIndex, int TotalEligible)
+private function SelectSuspectTarget(Pawn TargetSuspect, int TargetIndex, int TotalTargets)
 {
     local SwatPlayerReplicationInfo SPRI;
 
-    if (TargetEnemy != None)
+    if (TargetSuspect != None)
     {
-        // Keep selectable suspect net-relevant so remote clients immediately receive actor & camera target
-        TargetEnemy.bAlwaysRelevant = true;
+        // Keep viewed suspect net-relevant so remote clients immediately receive actor & camera target
+        TargetSuspect.bAlwaysRelevant = true;
     }
 
     SPRI = SwatPlayerReplicationInfo(PlayerReplicationInfo);
     if (SPRI != None)
     {
-        SPRI.SelectedSuspect = TargetEnemy;
+        SPRI.SelectedSuspect = TargetSuspect;
         SPRI.SelectedSuspectIndex = TargetIndex;
-        SPRI.EligibleSuspectCount = TotalEligible;
+        SPRI.EligibleSuspectCount = TotalTargets;
     }
 
-    if (TargetEnemy != None)
+    if (TargetSuspect != None)
     {
-        SetLocation(TargetEnemy.Location);
-        SetViewTarget(TargetEnemy);
-        ClientSetViewTarget(TargetEnemy);
+        SetLocation(TargetSuspect.Location);
+        SetViewTarget(TargetSuspect);
+        ClientSetViewTarget(TargetSuspect);
     }
     bBehindView = true;
 
@@ -3839,7 +3903,8 @@ private function SelectSuspectTarget(SwatEnemy TargetEnemy, int TargetIndex, int
 function BeginSuspectSelection(optional bool bKeepRespawnWait)
 {
     local SwatGameInfo SGI;
-    local array<SwatEnemy> Eligible;
+    local array<Pawn> Targets;
+    local bool bControllableList;
     local SwatPlayerReplicationInfo SPRI;
     local int i;
 
@@ -3882,8 +3947,8 @@ function BeginSuspectSelection(optional bool bKeepRespawnWait)
         return;
     }
 
-    SGI.GetEligibleSuspects(Eligible);
-    if (Eligible.Length == 0)
+    GetSuspectViewTargets(SGI, Targets, bControllableList);
+    if (Targets.Length == 0)
     {
         SPRI.SelectedSuspect = None;
         SPRI.SelectedSuspectIndex = 0;
@@ -3896,18 +3961,18 @@ function BeginSuspectSelection(optional bool bKeepRespawnWait)
         return;
     }
 
-    for (i = 0; i < Eligible.Length; ++i)
+    for (i = 0; i < Targets.Length; ++i)
     {
-        if (Eligible[i] != None)
+        if (Targets[i] != None)
         {
-            Eligible[i].bAlwaysRelevant = true;
+            Targets[i].bAlwaysRelevant = true;
         }
     }
 
     GotoState('SuspectSelection');
     ClientEnterSuspectSelection();
 
-    SelectSuspectTarget(Eligible[0], 0, Eligible.Length);
+    SelectSuspectTarget(Targets[0], 0, Targets.Length);
 
     if (SPRI.SuspectSelectionWatchTimer == None)
     {
@@ -3944,7 +4009,7 @@ function ServerRequestSuspectRespawnView()
 
     SPRI = SwatPlayerReplicationInfo(PlayerReplicationInfo);
     SGI = SwatGameInfo(Level.Game);
-    if (SGI != None && SGI.HasAnyEligibleSuspects())
+    if (SGI != None && SGI.HasAnyAliveSuspects())
     {
         BeginSuspectSelection(SPRI != None && SPRI.bWaitingForSuspectRespawn);
     }
@@ -3958,7 +4023,8 @@ function ServerCycleSuspect(int Direction)
 {
     local SwatGameInfo SGI;
     local SwatPlayerReplicationInfo SPRI;
-    local array<SwatEnemy> Eligible;
+    local array<Pawn> Targets;
+    local bool bControllableList;
     local int CurrentIndex, NewIndex, i;
 
     if (Level.NetMode == NM_Client || !IsInState('SuspectSelection'))
@@ -3974,8 +4040,8 @@ function ServerCycleSuspect(int Direction)
         return;
     }
 
-    SGI.GetEligibleSuspects(Eligible);
-    if (Eligible.Length == 0)
+    GetSuspectViewTargets(SGI, Targets, bControllableList);
+    if (Targets.Length == 0)
     {
         SPRI.SelectedSuspect = None;
         SPRI.EligibleSuspectCount = 0;
@@ -3988,9 +4054,9 @@ function ServerCycleSuspect(int Direction)
     }
 
     CurrentIndex = -1;
-    for (i = 0; i < Eligible.Length; ++i)
+    for (i = 0; i < Targets.Length; ++i)
     {
-        if (Eligible[i] == SPRI.SelectedSuspect)
+        if (Targets[i] == SPRI.SelectedSuspect)
         {
             CurrentIndex = i;
             break;
@@ -4006,15 +4072,15 @@ function ServerCycleSuspect(int Direction)
         NewIndex = CurrentIndex - 1;
         if (NewIndex < 0)
         {
-            NewIndex = Eligible.Length - 1;
+            NewIndex = Targets.Length - 1;
         }
     }
     else
     {
-        NewIndex = (CurrentIndex + 1) % Eligible.Length;
+        NewIndex = (CurrentIndex + 1) % Targets.Length;
     }
 
-    SelectSuspectTarget(Eligible[NewIndex], NewIndex, Eligible.Length);
+    SelectSuspectTarget(Targets[NewIndex], NewIndex, Targets.Length);
 }
 
 function ServerTakeOverSelectedSuspect()
@@ -4050,8 +4116,15 @@ function ServerTakeOverSelectedSuspect()
     TargetEnemy = SwatEnemy(SPRI.SelectedSuspect);
     if (!SGI.IsEnemyEligibleForTakeover(TargetEnemy))
     {
-        // Target became unavailable; advance to next eligible suspect or fall back to officer spectator cam
-        ServerCycleSuspect(1);
+        // Only cycle if a free controllable suspect exists; otherwise keep following the unavailable suspect
+        if (SGI.HasAnyEligibleSuspects())
+        {
+            ServerCycleSuspect(1);
+        }
+        else
+        {
+            UpdateSuspectSelectionHUD();
+        }
         return;
     }
 
@@ -4169,7 +4242,8 @@ private function OnSuspectSelectionWatchTimer()
 {
     local SwatGameInfo SGI;
     local SwatPlayerReplicationInfo SPRI;
-    local array<SwatEnemy> Eligible;
+    local array<Pawn> Targets;
+    local bool bControllableList;
     local int i, FoundIndex;
 
     SPRI = SwatPlayerReplicationInfo(PlayerReplicationInfo);
@@ -4193,8 +4267,8 @@ private function OnSuspectSelectionWatchTimer()
         return;
     }
 
-    SGI.GetEligibleSuspects(Eligible);
-    if (Eligible.Length == 0)
+    GetSuspectViewTargets(SGI, Targets, bControllableList);
+    if (Targets.Length == 0)
     {
         SPRI.SelectedSuspect = None;
         SPRI.EligibleSuspectCount = 0;
@@ -4207,9 +4281,9 @@ private function OnSuspectSelectionWatchTimer()
     }
 
     FoundIndex = -1;
-    for (i = 0; i < Eligible.Length; ++i)
+    for (i = 0; i < Targets.Length; ++i)
     {
-        if (Eligible[i] == SPRI.SelectedSuspect)
+        if (Targets[i] == SPRI.SelectedSuspect)
         {
             FoundIndex = i;
             break;
@@ -4218,21 +4292,21 @@ private function OnSuspectSelectionWatchTimer()
 
     if (FoundIndex == -1)
     {
-        // Previously viewed suspect died, dropped weapon, or was claimed by another player
-        SelectSuspectTarget(Eligible[0], 0, Eligible.Length);
+        // Previously viewed suspect died/was arrested, was claimed, or a controllable suspect became available again
+        SelectSuspectTarget(Targets[0], 0, Targets.Length);
     }
-    else if (FoundIndex != SPRI.SelectedSuspectIndex || Eligible.Length != SPRI.EligibleSuspectCount)
+    else if (FoundIndex != SPRI.SelectedSuspectIndex || Targets.Length != SPRI.EligibleSuspectCount)
     {
-        SelectSuspectTarget(Eligible[FoundIndex], FoundIndex, Eligible.Length);
+        SelectSuspectTarget(Targets[FoundIndex], FoundIndex, Targets.Length);
     }
     else
     {
-        // Keep server PC location synced to patrolling suspect and ensure client ViewTarget stays locked
-        SetLocation(Eligible[FoundIndex].Location);
-        if (ViewTarget != Eligible[FoundIndex])
+        // Keep server PC location synced to moving suspect and ensure client ViewTarget stays locked
+        SetLocation(Targets[FoundIndex].Location);
+        if (ViewTarget != Targets[FoundIndex])
         {
-            SetViewTarget(Eligible[FoundIndex]);
-            ClientSetViewTarget(Eligible[FoundIndex]);
+            SetViewTarget(Targets[FoundIndex]);
+            ClientSetViewTarget(Targets[FoundIndex]);
         }
     }
 }
@@ -4312,7 +4386,7 @@ function OnSuspectControlEnded(Controller Killer, bool bWasIncapacitated, bool b
             ClientFlash(1.0, vect(0, 0, 0));
         }
 
-        if (SGI.HasAnyEligibleSuspects())
+        if (SGI.HasAnyAliveSuspects())
         {
             BeginSuspectSelection(true);
         }
@@ -4372,11 +4446,11 @@ private function OnSuspectRespawnTimerTick()
     ClientFlash(1.0, vect(0, 0, 0));
 
     SGI = SwatGameInfo(Level.Game);
-    if (SGI != None && SGI.HasAnyEligibleSuspects())
+    if (SGI != None && SGI.HasAnyAliveSuspects())
     {
         if (IsInState('SuspectSelection'))
         {
-            // Already previewing a controllable suspect; keep current selection and enable takeover
+            // Already viewing a suspect (controllable or unavailable); keep selection/follow camera and refresh HUD
             UpdateSuspectSelectionHUD();
         }
         else
@@ -4387,7 +4461,7 @@ private function OnSuspectRespawnTimerTick()
     else
     {
         StopSuspectTimers();
-        // No eligible suspects remain; stay out of play watching through the officers' spectator camera
+        // All suspects (available or controlled) are dead/incapacitated/arrested; switch to officers' helmet camera
         if (!IsInState('ObserveTeam'))
         {
             ForceObserverCam();
@@ -4440,47 +4514,64 @@ state SuspectSelection extends ObserveFromTeamOrLocation
     simulated event PlayerCalcView(out actor ViewActor, out vector CameraLocation, out rotator CameraRotation)
     {
         local SwatPlayerReplicationInfo SPRI;
-        local SwatEnemy TargetEnemy;
+        local Pawn TargetPawn;
         local vector FocusLoc, DesiredCamLoc, HitLoc, HitNorm;
-        local rotator FrontOffsetRot;
+        local rotator OffsetRot;
         local float CamDist;
         local Actor HitActor;
 
         SPRI = SwatPlayerReplicationInfo(PlayerReplicationInfo);
         if (SPRI != None)
         {
-            TargetEnemy = SwatEnemy(SPRI.SelectedSuspect);
+            TargetPawn = SPRI.SelectedSuspect;
         }
-        if (TargetEnemy == None)
+        if (TargetPawn == None)
         {
-            TargetEnemy = SwatEnemy(ViewTarget);
+            TargetPawn = Pawn(ViewTarget);
         }
 
-        if (TargetEnemy != None)
+        if (TargetPawn != None)
         {
-            ViewActor = TargetEnemy;
-            FocusLoc = TargetEnemy.Location + vect(0, 0, 22);
+            ViewActor = TargetPawn;
+            FocusLoc = TargetPawn.Location + vect(0, 0, 22);
             CamDist = 125.0;
 
-            // Front-three-quarter angle so player sees the suspect's face, armor/mask, and weapons
-            FrontOffsetRot = TargetEnemy.Rotation;
-            FrontOffsetRot.Pitch = 0;
-            FrontOffsetRot.Roll = 0;
-            FrontOffsetRot.Yaw += 6371; // ~35 degrees offset to show profile & weapon
+            OffsetRot = TargetPawn.Rotation;
+            OffsetRot.Pitch = 0;
+            OffsetRot.Roll = 0;
 
-            DesiredCamLoc = FocusLoc + vector(FrontOffsetRot) * CamDist + vect(0, 0, 24);
+            if (TargetPawn.IsA('NetPlayerCoopSuspects'))
+            {
+                // Follow behind a player-controlled suspect so you can see where they are moving and aiming
+                DesiredCamLoc = FocusLoc - vector(OffsetRot) * CamDist + vect(0, 0, 28);
+            }
+            else
+            {
+                // Front-three-quarter angle so player sees the AI suspect's face, armor/mask, and weapons
+                OffsetRot.Yaw += 6371; // ~35 degrees offset to show profile & weapon
+                DesiredCamLoc = FocusLoc + vector(OffsetRot) * CamDist + vect(0, 0, 24);
+            }
+
             HitActor = Trace(HitLoc, HitNorm, DesiredCamLoc, FocusLoc, false);
             if (HitActor != None)
             {
                 CameraLocation = HitLoc + HitNorm * 14.0;
-                // If front-right is too cramped against a wall, try front-left
+                // If cramped against a wall, try the opposite horizontal angle
                 if (VSize(CameraLocation - FocusLoc) < 55.0)
                 {
-                    FrontOffsetRot = TargetEnemy.Rotation;
-                    FrontOffsetRot.Pitch = 0;
-                    FrontOffsetRot.Roll = 0;
-                    FrontOffsetRot.Yaw -= 6371;
-                    DesiredCamLoc = FocusLoc + vector(FrontOffsetRot) * CamDist + vect(0, 0, 24);
+                    OffsetRot = TargetPawn.Rotation;
+                    OffsetRot.Pitch = 0;
+                    OffsetRot.Roll = 0;
+                    if (TargetPawn.IsA('NetPlayerCoopSuspects'))
+                    {
+                        OffsetRot.Yaw += 8192;
+                        DesiredCamLoc = FocusLoc - vector(OffsetRot) * CamDist + vect(0, 0, 28);
+                    }
+                    else
+                    {
+                        OffsetRot.Yaw -= 6371;
+                        DesiredCamLoc = FocusLoc + vector(OffsetRot) * CamDist + vect(0, 0, 24);
+                    }
                     HitActor = Trace(HitLoc, HitNorm, DesiredCamLoc, FocusLoc, false);
                     if (HitActor != None)
                         CameraLocation = HitLoc + HitNorm * 14.0;

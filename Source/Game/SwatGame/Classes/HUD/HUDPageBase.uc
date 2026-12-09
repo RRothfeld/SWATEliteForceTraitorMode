@@ -533,11 +533,6 @@ function bool InternalOnKeyEvent(out byte Key, out byte State, float delta)
             SGPC.ServerReleaseSuspectToSelection();
             return true;
         }
-        else if (SGPC != None && Key == EInputKey.IK_K && SGPC.Pawn != None && SGPC.Pawn.IsA('NetPlayerCoopSuspects'))
-        {
-            SGPC.Surrender();
-            return true;
-        }
     }
 
     return false;

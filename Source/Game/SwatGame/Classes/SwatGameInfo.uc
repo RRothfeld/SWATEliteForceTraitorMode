@@ -3219,6 +3219,30 @@ function bool HasAnyEligibleSuspects()
     return false;
 }
 
+function GetSpectatableSuspects(out array<Pawn> OutSuspects)
+{
+    local GameModeCOOP CoopMode;
+
+    OutSuspects.Remove(0, OutSuspects.Length);
+    CoopMode = GameModeCOOP(GetGameMode());
+    if (CoopMode != None)
+    {
+        CoopMode.GetSpectatableSuspects(OutSuspects);
+    }
+}
+
+function bool HasAnyAliveSuspects()
+{
+    local GameModeCOOP CoopMode;
+
+    CoopMode = GameModeCOOP(GetGameMode());
+    if (CoopMode != None)
+    {
+        return CoopMode.HasAnyAliveSuspects();
+    }
+    return false;
+}
+
 ///////////////////////////////////////////////////////////////////////////////
 // Suspect Mode: transfer control of a living, armed AI SwatEnemy to a player
 

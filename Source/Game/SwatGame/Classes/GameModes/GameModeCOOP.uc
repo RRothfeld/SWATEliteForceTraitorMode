@@ -575,6 +575,61 @@ function bool HasAnyEligibleSuspects()
 	return false;
 }
 
+// Returns all living, unarrested suspects that can be followed on camera when no controllable suspects are free
+// (player-controlled NetPlayerCoopSuspects first, then any remaining living unarrested AI SwatEnemy)
+function GetSpectatableSuspects(out array<Pawn> OutSuspects)
+{
+	local Pawn PawnIter;
+	local NetPlayerCoopSuspects PlayerSuspect;
+	local SwatEnemy Enemy;
+
+	OutSuspects.Remove(0, OutSuspects.Length);
+
+	// 1. Living, unarrested player-controlled suspects
+	for (PawnIter = Level.pawnList; PawnIter != None; PawnIter = PawnIter.nextPawn)
+	{
+		PlayerSuspect = NetPlayerCoopSuspects(PawnIter);
+		if (PlayerSuspect != None
+			&& !PlayerSuspect.bDeleteMe
+			&& !PlayerSuspect.bHidden
+			&& PlayerSuspect.Health > 0
+			&& !PlayerSuspect.IsIncapacitated()
+			&& !PlayerSuspect.IsArrested())
+		{
+			OutSuspects[OutSuspects.Length] = PlayerSuspect;
+		}
+	}
+
+	// 2. Any living, unarrested AI suspects (e.g. unarmed or surrendering before being cuffed)
+	for (PawnIter = Level.pawnList; PawnIter != None; PawnIter = PawnIter.nextPawn)
+	{
+		Enemy = SwatEnemy(PawnIter);
+		if (Enemy != None
+			&& !Enemy.bDeleteMe
+			&& !Enemy.bHidden
+			&& Enemy.IsConscious()
+			&& !Enemy.IsIncapacitated()
+			&& !Enemy.IsArrested()
+			&& !IsEnemyControlled(Enemy))
+		{
+			OutSuspects[OutSuspects.Length] = Enemy;
+		}
+	}
+}
+
+function bool HasAnyAliveSuspects()
+{
+	local array<Pawn> Spectatable;
+
+	if (HasAnyEligibleSuspects())
+	{
+		return true;
+	}
+
+	GetSpectatableSuspects(Spectatable);
+	return (Spectatable.Length > 0);
+}
+
 defaultproperties
 {
 	SuspectRespawnTime=30.0

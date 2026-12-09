@@ -670,7 +670,8 @@ function bool OnMessageRecieved( String Msg, Name Type )
         case 'SuspectSelectionEvent':
             if( Msg != "" )
             {
-                ImportantMessageDisplays[eIMDType.IMD_RespawnMessages].MessageRecieved( Msg, -1.0 );
+                ImportantMessageDisplays[eIMDType.IMD_RespawnMessages].bMultiLine = true;
+                ImportantMessageDisplays[eIMDType.IMD_RespawnMessages].MessageRecieved( FormatSuspectSelectionDisplay( Msg ), -1.0 );
             }
             else
             {
@@ -687,6 +688,48 @@ function bool OnMessageRecieved( String Msg, Name Type )
     }
 
     return true;
+}
+
+private function string GetPrimaryKeyForBinding(string BindingCmd, string FallbackKey)
+{
+    local string Keys;
+    local int CommaPos;
+
+    if (ViewportOwner != None && ViewportOwner.Actor != None)
+    {
+        Keys = ViewportOwner.Actor.ConsoleCommand("GETLOCALIZEDKEYFORBINDING " $ BindingCmd);
+    }
+
+    if (Keys == "")
+    {
+        return FallbackKey;
+    }
+
+    CommaPos = InStr(Keys, ",");
+    if (CommaPos > 0)
+    {
+        Keys = Left(Keys, CommaPos);
+    }
+
+    return Keys;
+}
+
+private function string FormatSuspectSelectionDisplay(string BaseMsg)
+{
+    local string LockKey;
+    local string SurrenderKey;
+
+    LockKey = GetPrimaryKeyForBinding("CheckLockDedicated", "");
+    if (LockKey == "")
+    {
+        LockKey = GetPrimaryKeyForBinding("Melee", "B");
+    }
+
+    SurrenderKey = GetPrimaryKeyForBinding("Surrender", "K");
+
+    return BaseMsg
+        $ "|[" $ LockKey $ "] Lock/Unlock Doors  -  [" $ SurrenderKey $ "] Surrender (halves respawn timer)"
+        $ "|[Enter] Switch Suspect (while alive)";
 }
 
 function UpdateTimers()
