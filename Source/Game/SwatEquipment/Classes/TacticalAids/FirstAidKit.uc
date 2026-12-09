@@ -110,7 +110,12 @@ function UpdateHUD()
 // IAmAQualifiedUseEquipment implementation
 simulated function float GetQualifyDuration()
 {
-	return QualifyTime * GetQualifyModifier();
+	return QualifyTime;
+}
+
+simulated function float GetQualifyModifier()
+{
+	return 1.0;
 }
 
 // IAmUsedOnOther implementation
