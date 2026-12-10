@@ -935,6 +935,14 @@ simulated function PostTakeDamage(int Damage, Pawn instigatedBy, Vector hitlocat
 	}
 }
 
+simulated function PlayDying(class<DamageType> DamageType, vector HitLoc, vector HitMomentum, vector inKillerLocation)
+{
+	bSuspectIncapacitated = false;
+	HideActiveWeaponThirdPersonModel();
+	DisableCollisionAvoidance();
+	Super.PlayDying(DamageType, HitLoc, HitMomentum, inKillerLocation);
+}
+
 simulated function Died(Controller Killer, class<DamageType> damageType, vector HitLocation, vector HitMomentum)
 {
 	local SwatGamePlayerController SGPC;

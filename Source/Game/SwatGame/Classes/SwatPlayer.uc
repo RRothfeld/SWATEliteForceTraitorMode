@@ -810,11 +810,97 @@ simulated function SetProtection(ESkeletalRegion Region, ProtectiveEquipment Pro
 }
 
 
+simulated private function DestroyGivenEquipmentItem(HandheldEquipment Eq)
+{
+    local HandheldEquipmentModel EquipModel;
+
+    if (Eq == None)
+    {
+        return;
+    }
+
+    EquipModel = Eq.GetFirstPersonModel();
+    if (EquipModel != None)
+    {
+        if (EquipModel.Base != None)
+        {
+            EquipModel.Base.DetachFromBone(EquipModel);
+            EquipModel.SetBase(None);
+        }
+        EquipModel.Hide();
+        EquipModel.Destroy();
+    }
+
+    EquipModel = Eq.GetThirdPersonModel();
+    if (EquipModel != None && !EquipModel.bIsDropped)
+    {
+        if (EquipModel.Base != None)
+        {
+            EquipModel.Base.DetachFromBone(EquipModel);
+            EquipModel.SetBase(None);
+        }
+        EquipModel.Hide();
+        EquipModel.Destroy();
+    }
+
+    Eq.Destroy();
+}
+
 //Pawn override
 simulated function DestroyEquipment()
 {
+    local HandheldEquipmentModel HEM;
+    local Equipment Equip;
+
     //log( ".....SwatPlayer::DestroyEquipment()." );
-    LoadOut.Destroy();
+    if (LoadOut != None)
+    {
+        LoadOut.Destroy();
+        LoadOut = None;
+    }
+
+    DestroyGivenEquipmentItem(GivenFlashbangs);
+    GivenFlashbangs = None;
+    DestroyGivenEquipmentItem(GivenGas);
+    GivenGas = None;
+    DestroyGivenEquipmentItem(GivenStinger);
+    GivenStinger = None;
+    DestroyGivenEquipmentItem(GivenC2);
+    GivenC2 = None;
+    DestroyGivenEquipmentItem(GivenPepperSpray);
+    GivenPepperSpray = None;
+    DestroyGivenEquipmentItem(GivenWedge);
+    GivenWedge = None;
+
+    // Clean up any remaining non-dropped weapon/equipment models owned by or attached to this destroyed pawn
+    // (prevents leftover weapons/gear on the ground when a downed officer is revived or a suspect proxy is destroyed)
+    foreach DynamicActors(class'HandheldEquipmentModel', HEM)
+    {
+        if (!HEM.bIsDropped && (HEM.Owner == self || HEM.Base == self))
+        {
+            if (HEM.Base != None)
+            {
+                HEM.Base.DetachFromBone(HEM);
+                HEM.SetBase(None);
+            }
+            HEM.Hide();
+            HEM.Destroy();
+        }
+    }
+
+    foreach DynamicActors(class'Equipment', Equip)
+    {
+        if (Equip.Owner == self || Equip.Base == self)
+        {
+            if (Equip.Base != None)
+            {
+                Equip.Base.DetachFromBone(Equip);
+                Equip.SetBase(None);
+            }
+            Equip.bHidden = true;
+            Equip.Destroy();
+        }
+    }
 
     Super.DestroyEquipment();
 }
@@ -838,7 +924,11 @@ simulated event Destroyed()
     PerlinNoiseAxisA.Delete(); PerlinNoiseAxisA = None;
     PerlinNoiseAxisB.Delete(); PerlinNoiseAxisB = None;
 
-    Loadout.Destroy();
+    if (Loadout != None)
+    {
+        Loadout.Destroy();
+        Loadout = None;
+    }
 
     UnTriggerAllNonLethalEffectEvents();
 

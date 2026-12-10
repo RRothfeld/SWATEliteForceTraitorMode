@@ -948,12 +948,48 @@ simulated function OnPickedUp(HandheldEquipment Item)
 simulated event Destroyed()
 {
     local int i;
+    local HandheldEquipment HHE;
+    local HandheldEquipmentModel EquipModel;
 
     Super.Destroyed();
 
     for( i = 0; i < Pocket.EnumCount; i++ )
+    {
         if( PocketEquipment[i] != None )
+        {
+            // Explicitly destroy first/third-person models because HandheldEquipment.Destroyed() is not simulated
+            HHE = HandheldEquipment(PocketEquipment[i]);
+            if (HHE != None)
+            {
+                EquipModel = HHE.GetFirstPersonModel();
+                if (EquipModel != None)
+                {
+                    if (EquipModel.Base != None)
+                    {
+                        EquipModel.Base.DetachFromBone(EquipModel);
+                        EquipModel.SetBase(None);
+                    }
+                    EquipModel.Hide();
+                    EquipModel.Destroy();
+                }
+
+                EquipModel = HHE.GetThirdPersonModel();
+                if (EquipModel != None && !EquipModel.bIsDropped)
+                {
+                    if (EquipModel.Base != None)
+                    {
+                        EquipModel.Base.DetachFromBone(EquipModel);
+                        EquipModel.SetBase(None);
+                    }
+                    EquipModel.Hide();
+                    EquipModel.Destroy();
+                }
+            }
+
             PocketEquipment[i].Destroy();
+            PocketEquipment[i] = None;
+        }
+    }
 }
 
 /////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -722,7 +722,7 @@ simulated function PlayDying( class<DamageType> DamageType, vector HitLoc, vecto
 function TearOffPawn()
 {
     // Keep COOP officer and suspect corpses net-relevant so they remain targetable for First Aid Kit revival and TOC reporting
-    if (Level.IsPlayingCOOP && IsA('NetPlayerCoop'))
+    if (Level.IsPlayingCOOP && (IsA('NetPlayerCoop') || IsA('NetPlayerCoopSuspects')))
     {
         return;
     }

@@ -109,7 +109,7 @@ simulated function bool IsPrimaryWeapon( HandheldEquipment theItem )
 
 simulated event ReplicatedPrimaryWeaponClassInfoOnChanged()
 {
-    //local Vector NoDirection;
+    local HandheldEquipmentModel OldModel;
 
     if (Level.GetEngine().EnableDevTools)
         mplog( self$"---SwatEnemy::ReplicatedPrimaryWeaponClassInfoOnChanged()." );
@@ -117,7 +117,19 @@ simulated event ReplicatedPrimaryWeaponClassInfoOnChanged()
     if( PrimaryWeapon != None )
     {
         mplog( "...destroying previous" );
+        OldModel = PrimaryWeapon.GetThirdPersonModel();
+        if (OldModel != None && !OldModel.bIsDropped)
+        {
+            if (OldModel.Base != None)
+            {
+                OldModel.Base.DetachFromBone(OldModel);
+                OldModel.SetBase(None);
+            }
+            OldModel.Hide();
+            OldModel.Destroy();
+        }
         PrimaryWeapon.Destroy();
+        PrimaryWeapon = None;
     }
 
     if ( ReplicatedPrimaryWeaponClass != None )
@@ -147,14 +159,26 @@ simulated event ReplicatedPrimaryWeaponClassInfoOnChanged()
 
 simulated event ReplicatedBackupWeaponClassInfoOnChanged()
 {
-    //local Vector NoDirection;
+    local HandheldEquipmentModel OldModel;
 
     mplog( self$"---SwatEnemy::ReplicatedBackupWeaponClassInfoOnChanged()." );
 
     if( BackupWeapon != None )
     {
         mplog( "...destroying previous" );
+        OldModel = BackupWeapon.GetThirdPersonModel();
+        if (OldModel != None && !OldModel.bIsDropped)
+        {
+            if (OldModel.Base != None)
+            {
+                OldModel.Base.DetachFromBone(OldModel);
+                OldModel.SetBase(None);
+            }
+            OldModel.Hide();
+            OldModel.Destroy();
+        }
         BackupWeapon.Destroy();
+        BackupWeapon = None;
     }
 
     if ( ReplicatedBackupWeaponClass != None )
@@ -192,6 +216,11 @@ simulated event OnDesiredAIEquipmentChanged()
         {
             BackupWeapon.Equip();
         }
+    }
+
+    if (bHidden)
+    {
+        SetHiddenModelsForTakeover(true);
     }
 }
 
@@ -901,7 +930,16 @@ simulated final function DropWeapon(HandheldEquipment Weapon, vector WeaponSpace
 	}
 	else
 	{
-		DetachFromBone(Weapon);
+		// On remote clients GetActiveItem() often replicates as None (RemoteRole=ROLE_None weapons),
+		// so we must still unequip and detach WeaponModel rather than the non-attached Weapon actor.
+		Weapon.HACK_QuickUnequipForAIDropWeapon();
+	}
+
+	DetachFromBone(WeaponModel);
+	if (WeaponModel.Base != None)
+	{
+		WeaponModel.Base.DetachFromBone(WeaponModel);
+		WeaponModel.SetBase(None);
 	}
 
 	// remove any references to the weapon
@@ -1609,12 +1647,15 @@ function ForceNeutralizedFromPlayerProxy(int Outcome, Pawn Instigator, class<Dam
 	bCollideWorld = false;
 	SetLocation(DropLoc);
 
-	// Unhide primary weapon model briefly so DropAllWeapons drops securable evidence at DropLoc
+	// Unhide primary weapon model and place it at DropLoc so DropAllWeapons drops securable evidence where the player fell
 	if (PrimaryWeapon != None)
 	{
 		WeaponModel = PrimaryWeapon.GetThirdPersonModel();
 		if (WeaponModel != None)
 		{
+			DetachFromBone(WeaponModel);
+			WeaponModel.SetBase(None);
+			WeaponModel.SetLocation(DropLoc);
 			WeaponModel.Show();
 		}
 	}

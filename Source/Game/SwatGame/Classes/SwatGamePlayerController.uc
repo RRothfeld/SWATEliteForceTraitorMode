@@ -1499,8 +1499,13 @@ simulated function ClientDroppedWeaponAtRest( string WeaponUniqueID, float Serve
 
         // Snap client-side dropped weapons that got stuck hovering in midair (e.g. from unrendered bAlwaysRelevant suspects)
         // to the server's final resting position on the floor.
-        if ( theModel.bIsDropped && !theModel.bHidden && VSize(theModel.Location - ServerLocation) > 16.0 )
+        if ( theModel.bIsDropped && !theModel.bHidden && (theModel.Base != None || VSize(theModel.Location - ServerLocation) > 16.0) )
         {
+            if (theModel.Base != None)
+            {
+                theModel.Base.DetachFromBone(theModel);
+                theModel.SetBase(None);
+            }
             theModel.SetPhysics(PHYS_None);
         }
 
