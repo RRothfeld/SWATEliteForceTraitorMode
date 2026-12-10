@@ -52,6 +52,8 @@ var Timer SuspectRespawnTimer;
 var Timer SuspectSelectionWatchTimer;
 var int SuspectRespawnSecondsLeft;
 var bool bWaitingForSuspectRespawn;
+var Pawn SuspectPostControlHoldTarget;
+var float SuspectPostControlHoldUntilTime;
 
 ///////////////////////////////////////////////////////////////////////////////
 

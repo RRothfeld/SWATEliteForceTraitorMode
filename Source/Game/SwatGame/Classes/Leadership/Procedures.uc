@@ -52,6 +52,20 @@ final function Init(SwatGameInfo GameInfo)
     }
 }
 
+function OnOfficerRevived(Pawn RevivedOldPawn)
+{
+    local int i;
+
+    if (RevivedOldPawn == None)
+        return;
+
+    for (i = 0; i < Procedures.Length; ++i)
+    {
+        if (Procedures[i] != None)
+            Procedures[i].OnOfficerRevived(RevivedOldPawn);
+    }
+}
+
 function bool ProceduresMaxed()
 {
     local int i;

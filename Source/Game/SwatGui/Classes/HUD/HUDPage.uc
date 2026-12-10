@@ -65,9 +65,15 @@ function OpenGUIGenericComponents()
 function OpenGUIMPComponents()
 {
     assert( RespawnMessageDisplay != None );
-    RespawnMessageDisplay.Hide();
+    if (PlayerOwner() == None || !PlayerOwner().IsInState('SuspectSelection'))
+    {
+        RespawnMessageDisplay.Hide();
+    }
     assert( RespawnTimeDisplay != None );
-    RespawnTimeDisplay.Hide();
+    if (PlayerOwner() == None || !PlayerOwner().IsInState('SuspectSelection'))
+    {
+        RespawnTimeDisplay.Hide();
+    }
 }
 
 protected function CloseComponents()

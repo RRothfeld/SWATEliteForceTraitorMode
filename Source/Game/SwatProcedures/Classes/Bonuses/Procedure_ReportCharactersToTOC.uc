@@ -184,6 +184,36 @@ function OnReportableReportedToTOC(IAmReportableCharacter ReportableCharacter, P
 
 ///////////////////////////////////////
 
+function OnOfficerRevived(Pawn RevivedOldPawn)
+{
+    local IAmReportableCharacter ReportableCharacter;
+    local int i;
+
+    ReportableCharacter = IAmReportableCharacter(RevivedOldPawn);
+    if (ReportableCharacter == None)
+        return;
+
+    for (i = ReportedCharacters.length - 1; i >= 0; --i)
+    {
+        if (ReportedCharacters[i] == ReportableCharacter)
+        {
+            ReportedCharacters.Remove(i, 1);
+        }
+    }
+
+    for (i = ReportableCharacters.length - 1; i >= 0; --i)
+    {
+        if (ReportableCharacters[i] == ReportableCharacter)
+        {
+            ReportableCharacters.Remove(i, 1);
+        }
+    }
+
+    assert(ReportedCharacters.length <= ReportableCharacters.length);
+}
+
+///////////////////////////////////////
+
 function string Status()
 {
     assert(ReportedCharacters.length <= ReportableCharacters.length);

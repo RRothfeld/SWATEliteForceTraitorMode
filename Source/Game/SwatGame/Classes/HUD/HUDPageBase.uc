@@ -235,6 +235,10 @@ function StartStartRoundSequence()
 function FinishStartRoundSequence()
 {
     OpenComponents();
+    if (PlayerOwner() != None && PlayerOwner().IsInState('SuspectSelection'))
+    {
+        OnPlayerDied();
+    }
     bInCinematic=false;
     RepositionComponents( MissionStartSequenceBName );
     SwatGamePlayerController(PlayerOwner()).PostGameStarted();

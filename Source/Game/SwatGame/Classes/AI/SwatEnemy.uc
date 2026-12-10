@@ -138,6 +138,11 @@ simulated event ReplicatedPrimaryWeaponClassInfoOnChanged()
             PrimaryWeapon.Equip();
         }
     }
+
+    if (bHidden)
+    {
+        SetHiddenModelsForTakeover(true);
+    }
 }
 
 simulated event ReplicatedBackupWeaponClassInfoOnChanged()
@@ -168,6 +173,11 @@ simulated event ReplicatedBackupWeaponClassInfoOnChanged()
             mplog( "...caling Equip()" );
             BackupWeapon.Equip();
         }
+    }
+
+    if (bHidden)
+    {
+        SetHiddenModelsForTakeover(true);
     }
 }
 
@@ -1432,6 +1442,7 @@ function ParkForPlayerTakeover()
 	}
 
 	AIData.PreTakeoverHealth = Health;
+	AIData.SurrenderedByPlayerName = "";
 
 	DisableAim();
 	DisableCollisionAvoidance();
@@ -1463,6 +1474,7 @@ function RestoreFromPlayerTakeover(vector NewLoc, rotator NewRot, int NewHealth,
 	bInjuredOrAlerted = bAlertedByPlayer;
 	if (AIData != None)
 	{
+		AIData.SurrenderedByPlayerName = "";
 		if (NewHealth < AIData.PreTakeoverHealth)
 		{
 			bInjuredOrAlerted = true;
@@ -1521,9 +1533,15 @@ function RestoreFromPlayerTakeover(vector NewLoc, rotator NewRot, int NewHealth,
 }
 
 // Restores the suspect at the player's location and immediately triggers native AI surrender (drop weapon + kneel with hands up)
-function RestoreAndSurrenderFromPlayerTakeover(vector NewLoc, rotator NewRot, int NewHealth)
+function RestoreAndSurrenderFromPlayerTakeover(vector NewLoc, rotator NewRot, int NewHealth, optional string SurrenderedByName)
 {
 	local bool bPlaced;
+
+	if (AIData == None)
+	{
+		AIData = new(None) class'SwatGame.SwatAIData';
+	}
+	AIData.SurrenderedByPlayerName = SurrenderedByName;
 
 	Health = Max(1, NewHealth);
 
@@ -1627,6 +1645,15 @@ function ForceNeutralizedFromPlayerProxy(int Outcome, Pawn Instigator, class<Dam
 		MarkArrestedSilently(Instigator);
 		SwatGameInfo(Level.Game).GameEvents.PawnArrested.Triggered(self, Instigator);
 	}
+}
+
+function string GetSurrenderedByPlayerName()
+{
+	if (AIData != None)
+	{
+		return AIData.SurrenderedByPlayerName;
+	}
+	return "";
 }
 
 function OnIncapacitated(Actor Incapacitator, class<DamageType> damageType)

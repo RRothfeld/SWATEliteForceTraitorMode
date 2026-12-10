@@ -56,6 +56,18 @@ function OnReportableReportedToTOC(IAmReportableCharacter ReportedCharacter, Paw
     Remove( SwatPawn(ReportedCharacter), UnevacuatedDownedOfficers );
 }
 
+function OnOfficerRevived(Pawn RevivedOldPawn)
+{
+    if (RevivedOldPawn == None)
+        return;
+
+    // Do not penalize for failing to report an officer who was revived with a First Aid Kit
+    if (IsInArray(SwatPawn(RevivedOldPawn), UnevacuatedDownedOfficers))
+    {
+        Remove(SwatPawn(RevivedOldPawn), UnevacuatedDownedOfficers);
+    }
+}
+
 function bool AnyPlayersAlive()
 {
     local SwatPlayer Player;

@@ -610,6 +610,14 @@ private function NotifyRegistrantsDoorOpening()
 
 	for(i=0; i<InterestedInDoorOpeningRegistrants.Length; ++i)
 	{
+		if (InterestedInDoorOpeningRegistrants[i] != None
+			&& InterestedInDoorOpeningRegistrants[i].IsA('DoorOpeningSensor')
+			&& GetLastInteractor() != None
+			&& GetLastInteractor().IsA('NetPlayerCoopSuspects'))
+		{
+			continue;
+		}
+
 		InterestedInDoorOpeningRegistrants[i].NotifyDoorOpening(self);
 	}
 }

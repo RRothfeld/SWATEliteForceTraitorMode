@@ -2428,10 +2428,19 @@ function BroadcastArrested(Pawn Arrester, Pawn Arrestee)
 	local string Msg;
 	local name MsgType;
 	local string PlayerIP;
+	local SwatEnemy EnemyArrestee;
+	local bool bIsPlayerSuspectArrest;
 
+	EnemyArrestee = SwatEnemy(Arrestee);
 	if (NetPlayerCoopSuspects(Arrestee) != None)
 	{
 		ArresteeName = NetPlayerCoopSuspects(Arrestee).GetSuspectChatDisplayName();
+		bIsPlayerSuspectArrest = true;
+	}
+	else if (EnemyArrestee != None && EnemyArrestee.GetSurrenderedByPlayerName() != "")
+	{
+		ArresteeName = "Suspect (" $ EnemyArrestee.GetSurrenderedByPlayerName() $ ", surrendered)";
+		bIsPlayerSuspectArrest = true;
 	}
 	else
 	{
@@ -2455,7 +2464,7 @@ function BroadcastArrested(Pawn Arrester, Pawn Arrestee)
 		Broadcast(Arrester, Msg, MsgType);
 		AdminLog(Msg, MsgType, PlayerIP);
 	}
-	else if (Arrester != None && Arrester.IsA('SwatOfficer') && NetPlayerCoopSuspects(Arrestee) != None)
+	else if (Arrester != None && Arrester.IsA('SwatOfficer') && bIsPlayerSuspectArrest)
 	{
 		Broadcast(Arrester, Msg, 'BlueArrest');
 		AdminLog(Msg, 'BlueArrest', "");
@@ -3351,6 +3360,7 @@ function ReleaseSuspectToSelection(SwatGamePlayerController PC)
 function SurrenderSuspectToAI(SwatGamePlayerController PC)
 {
     local NetPlayerCoopSuspects SuspectPawn;
+    local SwatEnemy SurrenderedEnemy;
 
     if (PC == None || !Level.IsCOOPServer)
     {
@@ -3362,6 +3372,8 @@ function SurrenderSuspectToAI(SwatGamePlayerController PC)
     {
         return;
     }
+
+    SurrenderedEnemy = SuspectPawn.GetLinkedEnemy();
 
     // Disable proxy pawn collision first so LinkedEnemy.SetLocation() is never blocked by SuspectPawn
     SuspectPawn.SetCollision(false, false, false);
@@ -3375,8 +3387,8 @@ function SurrenderSuspectToAI(SwatGamePlayerController PC)
 
     SuspectPawn.Destroy();
 
-    // Reward surrendering with half the normal respawn delay
-    PC.OnSuspectControlEnded(None, false, false, true, true);
+    // Reward surrendering with half the normal respawn delay and hold camera on the surrendering suspect
+    PC.OnSuspectControlEnded(None, false, false, true, true, SurrenderedEnemy);
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -4063,6 +4075,12 @@ function bool ReviveOfficer(Pawn Reviver, Pawn DownedPawn)
     DownedPC.ClientSetRotation(NewPawn.Rotation);
     AddDefaultInventory(NewPawn);
 
+    // Clear unreported-downed-officer penalty/TOC tracking for this revived officer before destroying the old corpse
+    if (Repo != None && Repo.Procedures != None)
+    {
+        Repo.Procedures.OnOfficerRevived(DownedPawn);
+    }
+
     // Restore whatever ammo and tactical aids the officer had left when downed, then remove the corpse
     if (NetPlayerCoop(NewPawn) != None && SwatPlayer(DownedPawn) != None)
     {
@@ -4098,7 +4116,10 @@ function bool ReviveOfficer(Pawn Reviver, Pawn DownedPawn)
         RevivedName = NewPawn.GetHumanReadableName();
     }
 
-    Broadcast(Reviver, ReviverName $ " revived " $ RevivedName $ " with a First Aid Kit.", 'CoopMessage');
+    if (ServerSettings(Level.CurrentServerSettings) == None || !ServerSettings(Level.CurrentServerSettings).bNoKillMessages)
+    {
+        Broadcast(Reviver, ReviverName $ " revived " $ RevivedName $ " with a First Aid Kit.", 'CoopMessage');
+    }
     return true;
 }
 

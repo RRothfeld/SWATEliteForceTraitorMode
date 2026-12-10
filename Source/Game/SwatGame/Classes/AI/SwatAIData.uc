@@ -10,6 +10,7 @@ var public rotator OriginalPostRotation;
 var public bool bHasSavedOriginalPost;
 var public int PreTakeoverHealth;
 var public bool bNeutralizedViaPlayerProxy;
+var public string SurrenderedByPlayerName;
 
 simulated function Destroyed()
 {

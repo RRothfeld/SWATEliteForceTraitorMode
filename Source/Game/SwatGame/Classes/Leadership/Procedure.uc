@@ -36,6 +36,9 @@ final function Init(SwatGameInfo GameInfo)
 // Called automatically after the procedure is initialized.
 function PostInitHook();
 
+// Called when a downed officer is revived with a First Aid Kit before their corpse is removed.
+function OnOfficerRevived(Pawn RevivedOldPawn);
+
 function string Status()
 {
     return "";

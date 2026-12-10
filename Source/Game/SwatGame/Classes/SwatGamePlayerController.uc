@@ -1497,7 +1497,20 @@ simulated function ClientDroppedWeaponAtRest( string WeaponUniqueID, float Serve
         if (Level.GetEngine().EnableDevTools)
             mplog( "...calling ProcessAtRestValuesFromServer()." );
 
+        // Snap client-side dropped weapons that got stuck hovering in midair (e.g. from unrendered bAlwaysRelevant suspects)
+        // to the server's final resting position on the floor.
+        if ( theModel.bIsDropped && !theModel.bHidden && VSize(theModel.Location - ServerLocation) > 16.0 )
+        {
+            theModel.SetPhysics(PHYS_None);
+        }
+
         theModel.ProcessAtRestValuesFromServer( ServerLocation, ServerRotation );
+
+        if ( theModel.bIsDropped && !theModel.bHidden && theModel.Physics == PHYS_None && VSize(theModel.Location - ServerLocation) > 8.0 )
+        {
+            theModel.SetLocation( ServerLocation );
+            theModel.SetRotation( ServerRotation );
+        }
     }
     else
     {
@@ -3776,6 +3789,8 @@ function StopSuspectTimers()
     SPRI.bWaitingForSuspectRespawn = false;
     SPRI.SuspectRespawnSecondsLeft = 0;
     SPRI.RespawnTime = 0;
+    SPRI.SuspectPostControlHoldTarget = None;
+    SPRI.SuspectPostControlHoldUntilTime = 0.0;
 }
 
 private function bool GetSuspectViewTargets(SwatGameInfo SGI, out array<Pawn> OutTargets)
@@ -3814,9 +3829,10 @@ private function UpdateSuspectSelectionHUD()
     local SwatEnemy TargetEnemy;
     local NetPlayerCoopSuspects PlayerSuspect;
     local string Prompt;
+    local bool bHoldingPostControl;
 
     SPRI = SwatPlayerReplicationInfo(PlayerReplicationInfo);
-    if (SPRI == None || SPRI.EligibleSuspectCount <= 0)
+    if (SPRI == None)
     {
         return;
     }
@@ -3827,15 +3843,50 @@ private function UpdateSuspectSelectionHUD()
         return;
     }
 
+    bHoldingPostControl = (SPRI.SuspectPostControlHoldTarget != None
+        && TargetPawn == SPRI.SuspectPostControlHoldTarget
+        && Level.TimeSeconds < SPRI.SuspectPostControlHoldUntilTime);
+
+    if (!bHoldingPostControl && SPRI.EligibleSuspectCount <= 0)
+    {
+        return;
+    }
+
     SGI = SwatGameInfo(Level.Game);
     TargetEnemy = SwatEnemy(TargetPawn);
     PlayerSuspect = NetPlayerCoopSuspects(TargetPawn);
 
-    if (TargetEnemy != None && SGI != None && SGI.IsEnemyEligibleForTakeover(TargetEnemy))
+    if (bHoldingPostControl)
+    {
+        if (TargetEnemy != None)
+        {
+            Prompt = "You surrendered";
+        }
+        else if (PlayerSuspect != None && PlayerSuspect.IsArrested())
+        {
+            Prompt = "You were arrested";
+        }
+        else if (PlayerSuspect != None && PlayerSuspect.IsIncapacitated())
+        {
+            Prompt = "You were incapacitated";
+        }
+        else
+        {
+            Prompt = "You were neutralized";
+        }
+
+        Prompt = "[c=FFFFFF][b]" $ Prompt $ "[\\b]";
+
+        if (SPRI.EligibleSuspectCount > 0)
+        {
+            Prompt = Prompt $ "  [c=666666]|  [c=FFE066]Arrow Keys [c=CCCCCC]Cycle";
+        }
+    }
+    else if (TargetEnemy != None && SGI != None && SGI.IsEnemyEligibleForTakeover(TargetEnemy))
     {
         if (SPRI.bWaitingForSuspectRespawn && SPRI.SuspectRespawnSecondsLeft > 0)
         {
-            Prompt = "[c=FFFFFF][b]Respawning in " $ SPRI.SuspectRespawnSecondsLeft $ "s - Suspect "
+            Prompt = "[c=FFFFFF][b]Suspect "
                 $ (SPRI.SelectedSuspectIndex + 1) $ "/" $ SPRI.EligibleSuspectCount
                 $ " - " $ TargetEnemy.GetSuspectWeaponSummary() $ "[\\b]"
                 $ "  [c=666666]|  [c=FFE066]Arrow Keys [c=CCCCCC]Cycle";
@@ -3858,11 +3909,7 @@ private function UpdateSuspectSelectionHUD()
             Prompt = "Following Suspect " $ (SPRI.SelectedSuspectIndex + 1) $ "/" $ SPRI.EligibleSuspectCount $ " (Unavailable)";
         }
 
-        if (SPRI.bWaitingForSuspectRespawn && SPRI.SuspectRespawnSecondsLeft > 0)
-        {
-            Prompt = "Respawning in " $ SPRI.SuspectRespawnSecondsLeft $ "s - " $ Prompt;
-        }
-        else
+        if (!SPRI.bWaitingForSuspectRespawn || SPRI.SuspectRespawnSecondsLeft <= 0)
         {
             Prompt = Prompt $ " - No free suspects";
         }
@@ -3913,6 +3960,7 @@ function BeginSuspectSelection(optional bool bKeepRespawnWait)
     local array<Pawn> Targets;
     local SwatPlayerReplicationInfo SPRI;
     local int i;
+    local bool bHasPostControlHold;
 
     if (Level.NetMode == NM_Client || !Level.IsCOOPServer)
     {
@@ -3953,8 +4001,12 @@ function BeginSuspectSelection(optional bool bKeepRespawnWait)
         return;
     }
 
+    bHasPostControlHold = (SPRI.SuspectPostControlHoldTarget != None
+        && !SPRI.SuspectPostControlHoldTarget.bDeleteMe
+        && Level.TimeSeconds < SPRI.SuspectPostControlHoldUntilTime);
+
     GetSuspectViewTargets(SGI, Targets);
-    if (Targets.Length == 0)
+    if (!bHasPostControlHold && Targets.Length == 0)
     {
         SPRI.SelectedSuspect = None;
         SPRI.SelectedSuspectIndex = 0;
@@ -3978,7 +4030,14 @@ function BeginSuspectSelection(optional bool bKeepRespawnWait)
     GotoState('SuspectSelection');
     ClientEnterSuspectSelection();
 
-    SelectSuspectTarget(Targets[0], 0, Targets.Length);
+    if (bHasPostControlHold)
+    {
+        SelectSuspectTarget(SPRI.SuspectPostControlHoldTarget, 0, Targets.Length);
+    }
+    else
+    {
+        SelectSuspectTarget(Targets[0], 0, Targets.Length);
+    }
 
     if (SPRI.SuspectSelectionWatchTimer == None)
     {
@@ -3992,6 +4051,7 @@ function ServerRequestSuspectRespawnView()
 {
     local SwatGameInfo SGI;
     local SwatPlayerReplicationInfo SPRI;
+    local bool bHasPostControlHold;
 
     if (Level.NetMode == NM_Client || !Level.IsCOOPServer)
     {
@@ -4015,7 +4075,12 @@ function ServerRequestSuspectRespawnView()
 
     SPRI = SwatPlayerReplicationInfo(PlayerReplicationInfo);
     SGI = SwatGameInfo(Level.Game);
-    if (SGI != None && SGI.HasAnyAliveSuspects())
+    bHasPostControlHold = (SPRI != None
+        && SPRI.SuspectPostControlHoldTarget != None
+        && !SPRI.SuspectPostControlHoldTarget.bDeleteMe
+        && Level.TimeSeconds < SPRI.SuspectPostControlHoldUntilTime);
+
+    if (bHasPostControlHold || (SGI != None && SGI.HasAnyAliveSuspects()))
     {
         BeginSuspectSelection(SPRI != None && SPRI.bWaitingForSuspectRespawn);
     }
@@ -4044,6 +4109,10 @@ function ServerCycleSuspect(int Direction)
         ForceObserverCam();
         return;
     }
+
+    // Manual cycling ends any post-death/surrender camera hold early
+    SPRI.SuspectPostControlHoldTarget = None;
+    SPRI.SuspectPostControlHoldUntilTime = 0.0;
 
     GetSuspectViewTargets(SGI, Targets);
     if (Targets.Length == 0)
@@ -4142,6 +4211,8 @@ function ServerTakeOverSelectedSuspect()
     {
         SPRI.SelectedSuspect = None;
         SPRI.EligibleSuspectCount = 0;
+        SPRI.SuspectPostControlHoldTarget = None;
+        SPRI.SuspectPostControlHoldUntilTime = 0.0;
     }
     else
     {
@@ -4271,6 +4342,24 @@ private function OnSuspectSelectionWatchTimer()
         return;
     }
 
+    if (SPRI.SuspectPostControlHoldTarget != None)
+    {
+        if (!SPRI.SuspectPostControlHoldTarget.bDeleteMe && Level.TimeSeconds < SPRI.SuspectPostControlHoldUntilTime)
+        {
+            SetLocation(SPRI.SuspectPostControlHoldTarget.Location);
+            if (ViewTarget != SPRI.SuspectPostControlHoldTarget)
+            {
+                SetViewTarget(SPRI.SuspectPostControlHoldTarget);
+                ClientSetViewTarget(SPRI.SuspectPostControlHoldTarget);
+            }
+            return;
+        }
+
+        // Hold duration expired; clear hold target so we now switch to an available suspect
+        SPRI.SuspectPostControlHoldTarget = None;
+        SPRI.SuspectPostControlHoldUntilTime = 0.0;
+    }
+
     GetSuspectViewTargets(SGI, Targets);
     if (Targets.Length == 0)
     {
@@ -4316,7 +4405,7 @@ private function OnSuspectSelectionWatchTimer()
 }
 
 // Called on server when a player-controlled suspect is killed, incapacitated, handcuffed, voluntarily released, or surrendered
-function OnSuspectControlEnded(Controller Killer, bool bWasIncapacitated, bool bWasArrested, optional bool bVoluntaryRelease, optional bool bSurrendered)
+function OnSuspectControlEnded(Controller Killer, bool bWasIncapacitated, bool bWasArrested, optional bool bVoluntaryRelease, optional bool bSurrendered, optional Pawn HoldTarget)
 {
     local SwatGameInfo SGI;
     local SwatPlayerReplicationInfo SPRI;
@@ -4356,6 +4445,18 @@ function OnSuspectControlEnded(Controller Killer, bool bWasIncapacitated, bool b
         return;
     }
 
+    if ((!bVoluntaryRelease || bSurrendered) && HoldTarget != None)
+    {
+        HoldTarget.bAlwaysRelevant = true;
+        SPRI.SuspectPostControlHoldTarget = HoldTarget;
+        SPRI.SuspectPostControlHoldUntilTime = Level.TimeSeconds + 10.0;
+    }
+    else
+    {
+        SPRI.SuspectPostControlHoldTarget = None;
+        SPRI.SuspectPostControlHoldUntilTime = 0.0;
+    }
+
     if (bSurrendered)
     {
         DelaySeconds = Max(1, int(SGI.GetSuspectRespawnTime() * 0.5));
@@ -4390,7 +4491,7 @@ function OnSuspectControlEnded(Controller Killer, bool bWasIncapacitated, bool b
             ClientFlash(1.0, vect(0, 0, 0));
         }
 
-        if (SGI.HasAnyAliveSuspects())
+        if ((SPRI.SuspectPostControlHoldTarget != None && !SPRI.SuspectPostControlHoldTarget.bDeleteMe) || SGI.HasAnyAliveSuspects())
         {
             BeginSuspectSelection(true);
         }
@@ -4398,15 +4499,6 @@ function OnSuspectControlEnded(Controller Killer, bool bWasIncapacitated, bool b
         {
             ForceObserverCam();
         }
-    }
-
-    if (bSurrendered)
-    {
-        ClientMessage("[c=FFFFFF][b]You surrendered - next suspect in " $ DelaySeconds $ "s[\\b]", 'SuspectSelectionEvent');
-    }
-    else if (bVoluntaryRelease)
-    {
-        ClientMessage("[c=FFFFFF][b]Suspect handed back to AI - next suspect in " $ DelaySeconds $ "s[\\b]", 'SuspectSelectionEvent');
     }
 }
 
@@ -4431,10 +4523,6 @@ private function OnSuspectRespawnTimerTick()
     if (SPRI.SuspectRespawnSecondsLeft > 0)
     {
         SPRI.RespawnTime = SPRI.SuspectRespawnSecondsLeft;
-        if (IsInState('SuspectSelection'))
-        {
-            UpdateSuspectSelectionHUD();
-        }
         return;
     }
 
@@ -4450,7 +4538,8 @@ private function OnSuspectRespawnTimerTick()
     ClientFlash(1.0, vect(0, 0, 0));
 
     SGI = SwatGameInfo(Level.Game);
-    if (SGI != None && SGI.HasAnyAliveSuspects())
+    if ((SPRI.SuspectPostControlHoldTarget != None && !SPRI.SuspectPostControlHoldTarget.bDeleteMe && Level.TimeSeconds < SPRI.SuspectPostControlHoldUntilTime)
+        || (SGI != None && SGI.HasAnyAliveSuspects()))
     {
         if (IsInState('SuspectSelection'))
         {
@@ -4546,8 +4635,17 @@ state SuspectSelection extends ObserveFromTeamOrLocation
 
             if (TargetPawn.IsA('NetPlayerCoopSuspects'))
             {
-                // Follow behind a player-controlled suspect so you can see where they are moving and aiming
-                DesiredCamLoc = FocusLoc - vector(OffsetRot) * CamDist + vect(0, 0, 28);
+                if (!class'Pawn'.static.CheckConscious(TargetPawn) || TargetPawn.Health <= 0 || SwatPawn(TargetPawn).IsIncapacitated())
+                {
+                    // Elevated third-person angle overlooking the fallen/incapacitated suspect's corpse
+                    FocusLoc = TargetPawn.Location + vect(0, 0, 14);
+                    DesiredCamLoc = FocusLoc - vector(OffsetRot) * 135.0 + vect(0, 0, 58);
+                }
+                else
+                {
+                    // Follow behind a player-controlled suspect so you can see where they are moving and aiming
+                    DesiredCamLoc = FocusLoc - vector(OffsetRot) * CamDist + vect(0, 0, 28);
+                }
             }
             else
             {

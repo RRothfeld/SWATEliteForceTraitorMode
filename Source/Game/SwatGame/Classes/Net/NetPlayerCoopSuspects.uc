@@ -829,7 +829,7 @@ function ReactToC2Detonation(Actor C2Charge, float StunRadius, float AIStunDurat
 
 private simulated function HideActiveWeaponThirdPersonModel()
 {
-	local HandheldEquipment ActiveEq;
+	local HandheldEquipment ActiveEq, PriEq, SecEq;
 	local HandheldEquipmentModel TPModel;
 
 	ActiveEq = GetActiveItem();
@@ -839,6 +839,29 @@ private simulated function HideActiveWeaponThirdPersonModel()
 		if (TPModel != None)
 		{
 			TPModel.Hide();
+		}
+	}
+
+	if (LoadOut != None)
+	{
+		PriEq = LoadOut.GetPrimaryWeapon();
+		if (PriEq != None && PriEq != ActiveEq)
+		{
+			TPModel = PriEq.GetThirdPersonModel();
+			if (TPModel != None)
+			{
+				TPModel.Hide();
+			}
+		}
+
+		SecEq = LoadOut.GetBackupWeapon();
+		if (SecEq != None && SecEq != ActiveEq)
+		{
+			TPModel = SecEq.GetThirdPersonModel();
+			if (TPModel != None)
+			{
+				TPModel.Hide();
+			}
 		}
 	}
 }
@@ -895,9 +918,9 @@ function BecomeSuspectIncapacitated(Pawn Incapacitator, class<DamageType> Damage
 	if (SGPC != None)
 	{
 		if (Incapacitator != None)
-			SGPC.OnSuspectControlEnded(Incapacitator.Controller, true, false);
+			SGPC.OnSuspectControlEnded(Incapacitator.Controller, true, false, false, false, self);
 		else
-			SGPC.OnSuspectControlEnded(None, true, false);
+			SGPC.OnSuspectControlEnded(None, true, false, false, false, self);
 	}
 }
 
@@ -960,7 +983,7 @@ simulated function Died(Controller Killer, class<DamageType> damageType, vector 
 
 		if (SGPC != None)
 		{
-			SGPC.OnSuspectControlEnded(Killer, false, false);
+			SGPC.OnSuspectControlEnded(Killer, false, false, false, false, self);
 		}
 	}
 	else
@@ -993,9 +1016,9 @@ simulated function OnArrestedSwatPawn(Pawn Arrester)
 		if (SGPC != None)
 		{
 			if (Arrester != None)
-				SGPC.OnSuspectControlEnded(Arrester.Controller, false, true);
+				SGPC.OnSuspectControlEnded(Arrester.Controller, false, true, false, false, self);
 			else
-				SGPC.OnSuspectControlEnded(None, false, true);
+				SGPC.OnSuspectControlEnded(None, false, true, false, false, self);
 		}
 	}
 }
@@ -1039,7 +1062,7 @@ function SurrenderControlToAI()
 			RestoreLoc.Z += FMax(0.0, LinkedEnemy.default.CollisionHeight - CollisionHeight);
 		}
 
-		LinkedEnemy.RestoreAndSurrenderFromPlayerTakeover(RestoreLoc, Rotation, Health);
+		LinkedEnemy.RestoreAndSurrenderFromPlayerTakeover(RestoreLoc, Rotation, Health, ControllingPlayerName);
 		LinkedEnemy = None;
 	}
 }
