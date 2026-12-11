@@ -56,18 +56,6 @@ simulated function UsedHook()
 			|| TargetPawn.Health <= 0
 			|| SwatPawn(TargetPawn).IsIncapacitated()));
 
-	if (ThirdPersonModel != None)
-	{
-		if (bIsRevive)
-		{
-			ThirdPersonModel.TriggerEffectEvent('ReviveCompleted');
-		}
-		else
-		{
-			ThirdPersonModel.TriggerEffectEvent('HealCompleted');
-		}
-	}
-
 	if (FirstPersonModel != None)
 	{
 		FirstPersonModel.Hide();

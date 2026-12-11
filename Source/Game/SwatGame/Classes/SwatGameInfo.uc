@@ -4101,6 +4101,7 @@ function bool ReviveOfficer(Pawn Reviver, Pawn DownedPawn)
 
     if (Reviver != None)
     {
+        Reviver.BroadcastEffectEvent('FirstAidReviveCompleted');
         ReviverName = Reviver.GetHumanReadableName();
     }
     else
@@ -4164,6 +4165,7 @@ function bool HealOfficer(Pawn Healer, Pawn InjuredPawn)
 
     if (Healer != None)
     {
+        Healer.BroadcastEffectEvent('FirstAidHealCompleted');
         HealerName = Healer.GetHumanReadableName();
     }
     else
