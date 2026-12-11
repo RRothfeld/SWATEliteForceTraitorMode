@@ -814,7 +814,7 @@ FriendlyName=Pepper Spray
 ShortName=Pepper Spray
 
 [FirstAidKit]
-Description=A compact emergency trauma kit carried by SWAT officers to revive a downed, incapacitated, or killed teammate in the field.  Each First Aid Kit can only be used once.
+Description=A compact emergency trauma kit carried by SWAT officers to heal an injured teammate or revive a downed, incapacitated, or killed teammate in the field.  Each First Aid Kit can only be used once.
 FriendlyName=First Aid Kit
 ShortName=First Aid Kit
 
