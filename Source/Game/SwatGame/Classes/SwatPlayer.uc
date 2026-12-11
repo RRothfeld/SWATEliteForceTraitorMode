@@ -3841,9 +3841,24 @@ simulated function bool IsLowerBodyInjured()
 
 simulated function bool IsBodilyInjured()
 {
+    local SwatPlayerReplicationInfo SPRI;
+
+    SPRI = SwatPlayerReplicationInfo(PlayerReplicationInfo);
+    if (Level.IsPlayingCOOP && SPRI != None)
+    {
+        if (SPRI.COOPPlayerStatus == STATUS_Injured)
+        {
+            return true;
+        }
+        if (SPRI.COOPPlayerStatus == STATUS_Healthy)
+        {
+            return false;
+        }
+    }
+
     return (Health < default.Health)
         || (CurrentLimp > 0.0)
-        || (ArmInjuryFlags != 0)
+        || (GetNumberOfArmsInjured() > 0)
         || (AccumulatedLimbInjury > 0.0);
 }
 
@@ -3855,7 +3870,7 @@ function HealBodilyInjuries()
 
     Health = default.Health;
     CurrentLimp = 0.0;
-    ArmInjuryFlags = 0;
+    ArmInjuryFlags = ArmInjuryFlags & ~3;
     AccumulatedLimbInjury = 0.0;
 
     ChangeAnimation();
@@ -3864,10 +3879,17 @@ function HealBodilyInjuries()
     if (SGPC != None)
     {
         SPRI = SwatPlayerReplicationInfo(SGPC.PlayerReplicationInfo);
-        if (SPRI != None && !SPRI.bIsDead)
-        {
-            SPRI.COOPPlayerStatus = STATUS_Healthy;
-        }
+    }
+    if (SPRI == None)
+    {
+        SPRI = SwatPlayerReplicationInfo(PlayerReplicationInfo);
+    }
+    if (SPRI != None && !SPRI.bIsDead)
+    {
+        SPRI.COOPPlayerStatus = STATUS_Healthy;
+    }
+    if (SGPC != None)
+    {
         SGPC.ClientOnOfficerHealed();
     }
 }
