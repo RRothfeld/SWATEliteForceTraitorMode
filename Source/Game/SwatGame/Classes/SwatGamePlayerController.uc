@@ -302,7 +302,7 @@ replication
         ClientInterruptAndGotoState, ClientInterruptState, ClientSetObjectiveVisibility, ClientReportableReportedToTOC,
         ClientAddPrecacheableMaterial, ClientAddPrecacheableMesh, ClientAddPrecacheableStaticMesh, ClientPrecacheAll,
         ClientViewFromLocation, ClientForceObserverCam, ReplicatedObserverCamTarget, ReplicatedViewportTeammate,
-        ClientEnterSuspectSelection, ClientSetEnemyHiddenForTakeover;
+        ClientEnterSuspectSelection, ClientSetEnemyHiddenForTakeover, ClientOnOfficerHealed;
 
     // replicated functions sent to server by owning client
     reliable if( Role < ROLE_Authority )
@@ -7277,6 +7277,23 @@ function ClientSkeletalRegionHit(ESkeletalRegion RegionHit, int damage)
 {
     Assert( self == Level.GetLocalPlayerController() );
     GetHUDPage().SkeletalRegionHit(RegionHit, damage);
+}
+
+simulated function ClientOnOfficerHealed()
+{
+    if (Pawn != None)
+    {
+        Pawn.AccumulatedLimbInjury = 0.0;
+    }
+
+    if (self == Level.GetLocalPlayerController())
+    {
+        ClientFlash(1.0, vect(0, 0, 0));
+        if (HasHUDPage())
+        {
+            GetHUDPage().ResetDamageIndicator();
+        }
+    }
 }
 
 ///////////////////////////////////////////////////////////////////////////////

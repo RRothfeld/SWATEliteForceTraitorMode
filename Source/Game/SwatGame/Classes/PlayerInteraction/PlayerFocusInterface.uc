@@ -458,6 +458,7 @@ function bool ContextMatches(SwatPlayer Player, Actor Target, PlayerInterfaceCon
 				break;
 			case 'FirstAidKitOnOfficer':
 				if (Target != None
+					&& Target != Player
 					&& Target.IsA('NetPlayerCoop')
 					&& !Target.IsA('NetPlayerCoopSuspects')
 					&& Player != None
@@ -465,6 +466,24 @@ function bool ContextMatches(SwatPlayer Player, Actor Target, PlayerInterfaceCon
 					&& Player.GetTacticalAidAvailableCount(Slot_AmmoBandolier) > 0
 					&& Pawn(Target) != None
 					&& (!class'Pawn'.static.CheckConscious(Pawn(Target)) || Pawn(Target).Health <= 0 || SwatPawn(Target).IsIncapacitated()))
+				{
+					return true;
+				}
+				return false;
+				break;
+			case 'FirstAidKitHealOfficer':
+				if (Target != None
+					&& Target != Player
+					&& Target.IsA('NetPlayerCoop')
+					&& !Target.IsA('NetPlayerCoopSuspects')
+					&& Player != None
+					&& !Player.IsA('NetPlayerCoopSuspects')
+					&& Player.GetTacticalAidAvailableCount(Slot_AmmoBandolier) > 0
+					&& SwatPlayer(Target) != None
+					&& class'Pawn'.static.CheckConscious(Pawn(Target))
+					&& Pawn(Target).Health > 0
+					&& !SwatPawn(Target).IsIncapacitated()
+					&& SwatPlayer(Target).IsBodilyInjured())
 				{
 					return true;
 				}

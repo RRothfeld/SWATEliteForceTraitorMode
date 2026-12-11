@@ -1313,9 +1313,13 @@ function ServerRequestQualify( Actor DefaultFireFocusActor )
         if ( theEquipment.IsA( 'FirstAidKit' ) )
         {
             if ( IsA('NetPlayerCoopSuspects')
+                || theNetPlayer == self
                 || !theNetPlayer.IsA('NetPlayerCoop')
                 || theNetPlayer.IsA('NetPlayerCoopSuspects')
-                || (class'Pawn'.static.CheckConscious(theNetPlayer) && theNetPlayer.Health > 0 && !theNetPlayer.IsIncapacitated()) )
+                || (class'Pawn'.static.CheckConscious(theNetPlayer)
+                    && theNetPlayer.Health > 0
+                    && !theNetPlayer.IsIncapacitated()
+                    && !theNetPlayer.IsBodilyInjured()) )
             {
                 return;
             }
@@ -3833,6 +3837,39 @@ simulated function bool HasTheItem()
 simulated function bool IsLowerBodyInjured()
 {
     return CurrentLimp > class'SwatPlayerConfig'.static.GetLimpThreshold();
+}
+
+simulated function bool IsBodilyInjured()
+{
+    return (Health < default.Health)
+        || (CurrentLimp > 0.0)
+        || (ArmInjuryFlags != 0)
+        || (AccumulatedLimbInjury > 0.0);
+}
+
+// Restores bodily health and clears limb injuries (arms/legs/aim penalty) without restoring armor or helmet state
+function HealBodilyInjuries()
+{
+    local SwatGamePlayerController SGPC;
+    local SwatPlayerReplicationInfo SPRI;
+
+    Health = default.Health;
+    CurrentLimp = 0.0;
+    ArmInjuryFlags = 0;
+    AccumulatedLimbInjury = 0.0;
+
+    ChangeAnimation();
+
+    SGPC = SwatGamePlayerController(Controller);
+    if (SGPC != None)
+    {
+        SPRI = SwatPlayerReplicationInfo(SGPC.PlayerReplicationInfo);
+        if (SPRI != None && !SPRI.bIsDead)
+        {
+            SPRI.COOPPlayerStatus = STATUS_Healthy;
+        }
+        SGPC.ClientOnOfficerHealed();
+    }
 }
 
 ///////////////////////////////////////////////////////////////////////////////

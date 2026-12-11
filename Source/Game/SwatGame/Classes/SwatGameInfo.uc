@@ -4123,6 +4123,74 @@ function bool ReviveOfficer(Pawn Reviver, Pawn DownedPawn)
     return true;
 }
 
+function bool HealOfficer(Pawn Healer, Pawn InjuredPawn)
+{
+    local SwatPlayer InjuredPlayer;
+    local SwatPlayerReplicationInfo SPRI;
+    local string HealerName, HealedName;
+
+    if (Level.NetMode == NM_Client || !Level.IsCOOPServer)
+    {
+        return false;
+    }
+
+    if (Repo == None || Repo.GuiConfig.SwatGameState != GAMESTATE_MidGame)
+    {
+        return false;
+    }
+
+    InjuredPlayer = SwatPlayer(InjuredPawn);
+    if (InjuredPlayer == None || !InjuredPlayer.IsA('NetPlayerCoop') || InjuredPlayer.IsA('NetPlayerCoopSuspects'))
+    {
+        return false;
+    }
+
+    if (!class'Pawn'.static.CheckConscious(InjuredPlayer) || InjuredPlayer.Health <= 0 || InjuredPlayer.IsIncapacitated())
+    {
+        return false;
+    }
+
+    if (!InjuredPlayer.IsBodilyInjured())
+    {
+        return false;
+    }
+
+    InjuredPlayer.HealBodilyInjuries();
+
+    if (Repo != None && Repo.Procedures != None)
+    {
+        Repo.Procedures.OnOfficerHealed(InjuredPlayer);
+    }
+
+    if (Healer != None)
+    {
+        HealerName = Healer.GetHumanReadableName();
+    }
+    else
+    {
+        HealerName = "Officer";
+    }
+
+    if (InjuredPlayer.Controller != None)
+    {
+        SPRI = SwatPlayerReplicationInfo(InjuredPlayer.Controller.PlayerReplicationInfo);
+    }
+    if (SPRI != None)
+    {
+        HealedName = SPRI.PlayerName;
+    }
+    else
+    {
+        HealedName = InjuredPlayer.GetHumanReadableName();
+    }
+
+    if (ServerSettings(Level.CurrentServerSettings) == None || !ServerSettings(Level.CurrentServerSettings).bNoKillMessages)
+    {
+        Broadcast(Healer, HealerName $ " healed " $ HealedName $ " with a First Aid Kit.", 'CoopMessage');
+    }
+    return true;
+}
+
 ////////////////////////////////////////////////////////////////////////////////////
 ////////////////////////////////////////////////////////////////////////////////////
 ////////////////////////////////////////////////////////////////////////////////////

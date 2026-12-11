@@ -72,3 +72,9 @@ ChatMessage=[c=ffff00]Suspect Escaped (-5)[\c]
 [Procedure_NoTrapsTriggered]
 Description=Tripped a trap
 ChatMessage=[c=ffff00]Triggered Trap (-10)[\c]
+
+[Procedure_FirstAidHealUsed]
+Description=First aid kit used (heal)
+
+[Procedure_FirstAidReviveUsed]
+Description=First aid kit used (revive)

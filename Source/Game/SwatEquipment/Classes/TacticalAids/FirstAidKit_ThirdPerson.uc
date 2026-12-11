@@ -33,9 +33,11 @@ simulated protected function ApplyCustomSkin()
 
 defaultproperties
 {
-	HolderBeginQualifyAnimation=cPlaceWedgeStart
-	HolderQualifyLoopAnimation=cPlaceWedgeLoop
-	HolderEndQualifyAnimation=cPlaceWedgeEnd
+	HolderBeginQualifyAnimation=ToolkitUseStart
+	HolderQualifyLoopAnimation=ToolkitUseLoop
+	HolderEndQualifyAnimation=ToolkitUseEnd
+	HolderAnimationBlending=kAPT_Additive
+	HolderShouldHideBeginAndEndAnims=true
 	HolderEquipAnimation=EquipPepperSpray
 	HolderUnequipAnimation=UnequipPepperSpray
 	HolderMeleeAnimation=Melee_Spray

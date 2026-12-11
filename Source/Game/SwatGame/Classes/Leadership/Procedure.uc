@@ -39,6 +39,9 @@ function PostInitHook();
 // Called when a downed officer is revived with a First Aid Kit before their corpse is removed.
 function OnOfficerRevived(Pawn RevivedOldPawn);
 
+// Called when an injured living officer is healed with a First Aid Kit.
+function OnOfficerHealed(Pawn HealedPawn);
+
 function string Status()
 {
     return "";

@@ -66,6 +66,20 @@ function OnOfficerRevived(Pawn RevivedOldPawn)
     }
 }
 
+function OnOfficerHealed(Pawn HealedPawn)
+{
+    local int i;
+
+    if (HealedPawn == None)
+        return;
+
+    for (i = 0; i < Procedures.Length; ++i)
+    {
+        if (Procedures[i] != None)
+            Procedures[i].OnOfficerHealed(HealedPawn);
+    }
+}
+
 function bool ProceduresMaxed()
 {
     local int i;

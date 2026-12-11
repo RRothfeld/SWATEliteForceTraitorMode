@@ -18,6 +18,7 @@ simulated function bool AllowedToPassItem()
 simulated function bool CanUseOnOtherNow(Actor Target)
 {
 	local Pawn TargetPawn;
+	local SwatPlayer TargetPlayer;
 
 	if (Owner != None && Owner.IsA('NetPlayerCoopSuspects'))
 	{
@@ -25,24 +26,46 @@ simulated function bool CanUseOnOtherNow(Actor Target)
 	}
 
 	TargetPawn = Pawn(Target);
-	if (TargetPawn == None || !TargetPawn.IsA('NetPlayerCoop') || TargetPawn.IsA('NetPlayerCoopSuspects'))
+	if (TargetPawn == None || TargetPawn == Owner || !TargetPawn.IsA('NetPlayerCoop') || TargetPawn.IsA('NetPlayerCoopSuspects'))
 	{
 		return false;
 	}
 
-	if (class'Pawn'.static.CheckConscious(TargetPawn) && TargetPawn.Health > 0 && !SwatPawn(TargetPawn).IsIncapacitated())
+	if (!class'Pawn'.static.CheckConscious(TargetPawn) || TargetPawn.Health <= 0 || SwatPawn(TargetPawn).IsIncapacitated())
 	{
-		return false;
+		return true;
 	}
 
-	return true;
+	TargetPlayer = SwatPlayer(TargetPawn);
+	if (TargetPlayer != None && TargetPlayer.IsBodilyInjured())
+	{
+		return true;
+	}
+
+	return false;
 }
 
 simulated function UsedHook()
 {
+	local Pawn TargetPawn;
+	local bool bIsRevive;
+
+	TargetPawn = Pawn(Other);
+	bIsRevive = (TargetPawn != None
+		&& (!class'Pawn'.static.CheckConscious(TargetPawn)
+			|| TargetPawn.Health <= 0
+			|| SwatPawn(TargetPawn).IsIncapacitated()));
+
 	if (ThirdPersonModel != None)
 	{
-		ThirdPersonModel.TriggerEffectEvent('ReviveCompleted');
+		if (bIsRevive)
+		{
+			ThirdPersonModel.TriggerEffectEvent('ReviveCompleted');
+		}
+		else
+		{
+			ThirdPersonModel.TriggerEffectEvent('HealCompleted');
+		}
 	}
 
 	if (FirstPersonModel != None)
@@ -56,7 +79,14 @@ simulated function UsedHook()
 
 	if (Level.NetMode != NM_Client && SwatGameInfo(Level.Game) != None)
 	{
-		SwatGameInfo(Level.Game).ReviveOfficer(Pawn(Owner), Pawn(Other));
+		if (bIsRevive)
+		{
+			SwatGameInfo(Level.Game).ReviveOfficer(Pawn(Owner), TargetPawn);
+		}
+		else
+		{
+			SwatGameInfo(Level.Game).HealOfficer(Pawn(Owner), TargetPawn);
+		}
 	}
 
 	UpdateHUD();
