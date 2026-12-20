@@ -303,25 +303,64 @@ function bool CheckWeightBulkValidity() {
   return false;
 }
 
+protected function SyncAmmoSpinnerForPocket(bool bPrimary) {
+  local class<SwatAmmo> WeaponAmmo;
+  local int CurrentCount, ClampedCount;
+
+  if (MyCurrentLoadOut == None || MyAmmoMagazineCountSpinner == None) {
+    return;
+  }
+
+  if (bPrimary) {
+    WeaponAmmo = class<SwatAmmo>(MyCurrentLoadOut.LoadOutSpec[1]);
+    CurrentCount = MyCurrentLoadOut.GetPrimaryAmmoCount();
+  } else {
+    WeaponAmmo = class<SwatAmmo>(MyCurrentLoadOut.LoadOutSpec[3]);
+    CurrentCount = MyCurrentLoadOut.GetSecondaryAmmoCount();
+  }
+
+  if (WeaponAmmo == None) {
+    return;
+  }
+
+  MyAmmoMagazineCountSpinner.MinValue = WeaponAmmo.default.MinReloadsToCarry;
+  MyAmmoMagazineCountSpinner.MaxValue = WeaponAmmo.default.MaxReloadsToCarry;
+  MyAmmoMagazineCountSpinner.CalcMaxLen();
+
+  ClampedCount = Clamp(CurrentCount, MyAmmoMagazineCountSpinner.MinValue, MyAmmoMagazineCountSpinner.MaxValue);
+
+  if (ClampedCount != CurrentCount) {
+    if (bPrimary) {
+      MyCurrentLoadOut.SetPrimaryAmmoCount(ClampedCount);
+    } else {
+      MyCurrentLoadOut.SetSecondaryAmmoCount(ClampedCount);
+    }
+  }
+
+  // Always update Value and EditBox text directly so the box never stays blank when Value == ClampedCount
+  MyAmmoMagazineCountSpinner.Value = ClampedCount;
+  if (MyAmmoMagazineCountSpinner.MyEditBox != None) {
+    MyAmmoMagazineCountSpinner.MyEditBox.SetText("" $ ClampedCount);
+  }
+  MyAmmoMagazineCountSpinner.SetDirty();
+
+  MyAmmoMagazineCountLabel.Caption = WeaponAmmo.default.ReloadsString;
+}
+
 ///////////////////////////
 // Function for updating the bar display
 ///////////////////////////
 function UpdateWeights() {
   local float bulkDisplay;
-  local class<SwatAmmo> WeaponAmmo;
 
-  if(ActivePocket == Pocket_PrimaryWeapon) {
-    WeaponAmmo = class<SwatAmmo>(MyCurrentLoadOut.LoadOutSpec[1]);
-    MyAmmoMagazineCountSpinner.MinValue = WeaponAmmo.default.MinReloadsToCarry;
-    MyAmmoMagazineCountSpinner.MaxValue = WeaponAmmo.default.MaxReloadsToCarry;
-    MyAmmoMagazineCountSpinner.SetValue(MyCurrentLoadOut.GetPrimaryAmmoCount());
-    MyAmmoMagazineCountLabel.Caption = WeaponAmmo.default.ReloadsString;
-  } else if(ActivePocket == Pocket_SecondaryWeapon) {
-    WeaponAmmo = class<SwatAmmo>(MyCurrentLoadOut.LoadOutSpec[3]);
-    MyAmmoMagazineCountSpinner.MinValue = WeaponAmmo.default.MinReloadsToCarry;
-    MyAmmoMagazineCountSpinner.MaxValue = WeaponAmmo.default.MaxReloadsToCarry;
-    MyAmmoMagazineCountSpinner.SetValue(MyCurrentLoadOut.GetSecondaryAmmoCount());
-    MyAmmoMagazineCountLabel.Caption = WeaponAmmo.default.ReloadsString;
+  if (ActivePocket == Pocket_PrimaryWeapon || ActivePocket == Pocket_PrimaryAmmo) {
+    if (!SwitchedWeapons) {
+      SyncAmmoSpinnerForPocket(true);
+    }
+  } else if (ActivePocket == Pocket_SecondaryWeapon || ActivePocket == Pocket_SecondaryAmmo) {
+    if (!SwitchedWeapons) {
+      SyncAmmoSpinnerForPocket(false);
+    }
   }
 
   MyEquipmentWeightBar.Value = MyCurrentLoadOut.GetWeightPercentage();
@@ -425,15 +464,6 @@ function LoadAmmoForWeapon( Pocket thePocket, class<FiredWeapon> WeaponClass )
 
     AssertWithDescription( WeaponClass.default.PlayerAmmoOption.Length > 0, "The weapon class "$WeaponClass.Name$" must have at least one PlayerAmmoOption specified in SwatEquipment.ini." );
 
-    MyAmmoMagazineCountSpinner.MinValue = 1;
-    MyAmmoMagazineCountSpinner.MaxValue = 200;
-
-    if(thePocket == Pocket_PrimaryWeapon && ActivePocket == thePocket) {
-      MyAmmoMagazineCountSpinner.SetValue(MyCurrentLoadOut.GetPrimaryAmmoCount());
-    } else if(thePocket == Pocket_SecondaryWeapon && ActivePocket == thePocket) {
-      MyAmmoMagazineCountSpinner.SetValue(MyCurrentLoadOut.GetSecondaryAmmoCount());
-    }
-
     //set the current ammo for this loadout
     str = String(MyCurrentLoadOut.LoadOutSpec[OtherPocket].Name);
     EquipmentList[OtherPocket].Find( Str );
@@ -478,6 +508,12 @@ function ChangeLoadOut( Pocket thePocket )
         case Pocket_PrimaryWeapon:
         case Pocket_SecondaryWeapon:
             LoadAmmoForWeapon( thePocket, class<FiredWeapon>(theItem) );
+            break;
+        case Pocket_PrimaryAmmo:
+            SyncAmmoSpinnerForPocket(true);
+            break;
+        case Pocket_SecondaryAmmo:
+            SyncAmmoSpinnerForPocket(false);
             break;
     }
 }

@@ -142,9 +142,9 @@ function OnPawnEncounteredVisionNotification()
 
 	// we don't react to seeing enemies (for now), only officers
 	// we do see them so it affects awareness though
-	if (SeenPawn.IsA('SwatOfficer') || SeenPawn.IsA('SwatPlayer'))
+	if (SeenPawn.IsA('SwatOfficer') || (SeenPawn.IsA('SwatPlayer') && !SeenPawn.IsA('NetPlayerCoopSuspects')))
 	{
-		if (Rescuer == None)
+		if (!class'Pawn'.static.checkConscious(Rescuer))
 		{
 			Rescuer = SeenPawn;
 
@@ -258,6 +258,10 @@ function OnHeardNoise()
 	local vector SoundOrigin;
 
 	HeardActor    = HearingSensor.LastSoundMaker;
+	if (HeardActor == None || HeardActor.bDeleteMe)
+	{
+		return;
+	}
 	HeardPawn	  = Pawn(HeardActor);
 	SoundCategory = HearingSensor.LastSoundHeardCategory;
 	SoundOrigin   = HearingSensor.LastSoundHeardOrigin;
@@ -288,7 +292,7 @@ function OnHeardNoise()
 	{
 		LastDoorInteractor = ISwatDoor(HeardActor).GetLastInteractor();
 
-		if (LastDoorInteractor.IsA('SwatPlayer') || LastDoorInteractor.IsA('SwatOfficer'))
+		if ((LastDoorInteractor.IsA('SwatPlayer') && !LastDoorInteractor.IsA('NetPlayerCoopSuspects')) || LastDoorInteractor.IsA('SwatOfficer'))
 		{
 			if (HasLineOfSightToDoor(Door(HeardActor)))
 				RotateToFace(LastDoorInteractor, 50);
@@ -360,9 +364,9 @@ private function OnHeardDeadlyNoise()
 private function RotateToFaceNoise(Pawn HeardPawn)
 {
 	// if we aren't rotating or have finished rotating, rotate to face the heard pawn
-	if (m_Pawn.LineOfSightTo(HeardPawn) && ((CurrentRotateTowardRotationGoal == None) || CurrentRotateTowardRotationGoal.hasCompleted()))
+	if (HeardPawn != None && !HeardPawn.bDeleteMe && m_Pawn.LineOfSightTo(HeardPawn) && ((CurrentRotateTowardRotationGoal == None) || CurrentRotateTowardRotationGoal.hasCompleted()))
 	{
-		if (HeardPawn.IsA('SwatPlayer') || HeardPawn.IsA('SwatOfficer'))
+		if ((HeardPawn.IsA('SwatPlayer') && !HeardPawn.IsA('NetPlayerCoopSuspects')) || HeardPawn.IsA('SwatOfficer'))
 		{
 			RotateToRotation(rotator(HeardPawn.Location - m_Pawn.Location), 50);
 		}
@@ -497,12 +501,19 @@ state Running
 		// if our situation changes
 		if (Rescuer != None)
 		{
-			while (! m_Pawn.LineOfSightTo(Rescuer))
+			while (class'Pawn'.static.checkConscious(Rescuer) && !m_Pawn.LineOfSightTo(Rescuer))
 			{
 				sleep(RescuerUpdateTime);
 			}
 
-			ReactToRescuer();
+			if (class'Pawn'.static.checkConscious(Rescuer))
+			{
+				ReactToRescuer();
+			}
+			else
+			{
+				Rescuer = None;
+			}
 		}
 	}
 

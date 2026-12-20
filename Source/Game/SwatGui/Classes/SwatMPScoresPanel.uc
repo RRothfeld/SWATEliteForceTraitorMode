@@ -164,6 +164,14 @@ private function UpdateChangeTeamsButton()
         {
             Enabled = false;
         }
+        else if (bPlayingCOOP
+            && PlayerOwner().PlayerReplicationInfo != None
+            && NetTeam(PlayerOwner().PlayerReplicationInfo.Team) != None
+            && NetTeam(PlayerOwner().PlayerReplicationInfo.Team).GetTeamNumber() == 1)
+        {
+            // Suspect-role players cannot switch teams mid-round
+            Enabled = false;
+        }
         else            //GameState is MidGame, not VIP
         {
             assert(SwatGamePlayerController(PlayerOwner()) != None);

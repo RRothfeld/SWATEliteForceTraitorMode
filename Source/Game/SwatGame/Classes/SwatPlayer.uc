@@ -810,11 +810,97 @@ simulated function SetProtection(ESkeletalRegion Region, ProtectiveEquipment Pro
 }
 
 
+simulated private function DestroyGivenEquipmentItem(HandheldEquipment Eq)
+{
+    local HandheldEquipmentModel EquipModel;
+
+    if (Eq == None)
+    {
+        return;
+    }
+
+    EquipModel = Eq.GetFirstPersonModel();
+    if (EquipModel != None)
+    {
+        if (EquipModel.Base != None)
+        {
+            EquipModel.Base.DetachFromBone(EquipModel);
+            EquipModel.SetBase(None);
+        }
+        EquipModel.Hide();
+        EquipModel.Destroy();
+    }
+
+    EquipModel = Eq.GetThirdPersonModel();
+    if (EquipModel != None && !EquipModel.bIsDropped)
+    {
+        if (EquipModel.Base != None)
+        {
+            EquipModel.Base.DetachFromBone(EquipModel);
+            EquipModel.SetBase(None);
+        }
+        EquipModel.Hide();
+        EquipModel.Destroy();
+    }
+
+    Eq.Destroy();
+}
+
 //Pawn override
 simulated function DestroyEquipment()
 {
+    local HandheldEquipmentModel HEM;
+    local Equipment Equip;
+
     //log( ".....SwatPlayer::DestroyEquipment()." );
-    LoadOut.Destroy();
+    if (LoadOut != None)
+    {
+        LoadOut.Destroy();
+        LoadOut = None;
+    }
+
+    DestroyGivenEquipmentItem(GivenFlashbangs);
+    GivenFlashbangs = None;
+    DestroyGivenEquipmentItem(GivenGas);
+    GivenGas = None;
+    DestroyGivenEquipmentItem(GivenStinger);
+    GivenStinger = None;
+    DestroyGivenEquipmentItem(GivenC2);
+    GivenC2 = None;
+    DestroyGivenEquipmentItem(GivenPepperSpray);
+    GivenPepperSpray = None;
+    DestroyGivenEquipmentItem(GivenWedge);
+    GivenWedge = None;
+
+    // Clean up any remaining non-dropped weapon/equipment models owned by or attached to this destroyed pawn
+    // (prevents leftover weapons/gear on the ground when a downed officer is revived or a suspect proxy is destroyed)
+    foreach DynamicActors(class'HandheldEquipmentModel', HEM)
+    {
+        if (!HEM.bIsDropped && (HEM.Owner == self || HEM.Base == self))
+        {
+            if (HEM.Base != None)
+            {
+                HEM.Base.DetachFromBone(HEM);
+                HEM.SetBase(None);
+            }
+            HEM.Hide();
+            HEM.Destroy();
+        }
+    }
+
+    foreach DynamicActors(class'Equipment', Equip)
+    {
+        if (Equip.Owner == self || Equip.Base == self)
+        {
+            if (Equip.Base != None)
+            {
+                Equip.Base.DetachFromBone(Equip);
+                Equip.SetBase(None);
+            }
+            Equip.bHidden = true;
+            Equip.Destroy();
+        }
+    }
 
     Super.DestroyEquipment();
 }
@@ -838,7 +924,11 @@ simulated event Destroyed()
     PerlinNoiseAxisA.Delete(); PerlinNoiseAxisA = None;
     PerlinNoiseAxisB.Delete(); PerlinNoiseAxisB = None;
 
-    Loadout.Destroy();
+    if (Loadout != None)
+    {
+        Loadout.Destroy();
+        Loadout = None;
+    }
 
     UnTriggerAllNonLethalEffectEvents();
 
@@ -855,7 +945,7 @@ simulated function Died(Controller Killer, class<DamageType> damageType, vector 
     Super.Died(Killer, damageType, HitLocation, HitMomentum);
 
 	// this may need to be redone for COOP
-	if (Level.NetMode == NM_Standalone || Level.IsCOOPServer)
+	if ((Level.NetMode == NM_Standalone || Level.IsCOOPServer) && !IsA('NetPlayerCoopSuspects'))
 	{
 		SwatAIRepository(Level.AIRepo).GetHive().NotifyPlayerDied(self);
 	}
@@ -1219,6 +1309,25 @@ function ServerRequestQualify( Actor DefaultFireFocusActor )
 
         if ( theEquipment.IsA( 'Toolkit' ) && !theNetPlayer.CanBeUnarrestedNow() )
             return;
+
+        if ( theEquipment.IsA( 'FirstAidKit' ) )
+        {
+            if ( IsA('NetPlayerCoopSuspects')
+                || theNetPlayer == self
+                || !theNetPlayer.IsA('NetPlayerCoop')
+                || theNetPlayer.IsA('NetPlayerCoopSuspects')
+                || (class'Pawn'.static.CheckConscious(theNetPlayer)
+                    && theNetPlayer.Health > 0
+                    && !theNetPlayer.IsIncapacitated()
+                    && !theNetPlayer.IsBodilyInjured()) )
+            {
+                return;
+            }
+        }
+    }
+    else if ( theEquipment.IsA( 'FirstAidKit' ) )
+    {
+        return;
     }
 
     theSwatAI = SwatAI( DefaultFireFocusActor );
@@ -2488,7 +2597,7 @@ Function ReactToFlashbangGrenade(
   	}
 
     PlayerController(Controller).PlayerCalcView(ViewTarget, CameraLocation, CameraRotation);
-    FOVMatters = Level.NetMode == NM_Standalone || Level.IsPlayingCOOP;
+    FOVMatters = (Level.NetMode == NM_Standalone || Level.IsPlayingCOOP) && !IsA('NetPlayerCoopSuspects');
     CanSee =   !HasVisionProtection
             && (!FOVMatters
             ||  PointWithinInfiniteCone(
@@ -2601,7 +2710,11 @@ function ReactToCSGas( Actor GasContainer,
         return;
     }
 
-	if (DistanceEffect > FRand())
+	if (IsA('NetPlayerCoopSuspects'))
+    {
+        Duration *= FClamp(DistanceEffect, 0.25, 1.0);
+    }
+    else if (DistanceEffect > FRand())
     {
         return;
     }
@@ -2689,7 +2802,7 @@ simulated function ClientDoGassedReaction( float Duration )
     }
 }
 
-private function bool CantBeDazed()
+protected function bool CantBeDazed()
 {
 	return ( Level.NetMode == NM_Client ) ||												// Clients handle their own dazing
 		   ( HasProtection( 'IProtectFromSting' ) ) ||										// Has protection from sting effects
@@ -2698,7 +2811,7 @@ private function bool CantBeDazed()
 }
 
 // This function assumes LastStingWeapon has be correctly set before being called
-private function ApplyDazedEffect(float PlayerStingDuration, float HeavilyArmoredPlayerStingDuration, float NonArmoredPlayerStingDuration)
+protected function ApplyDazedEffect(float PlayerStingDuration, float HeavilyArmoredPlayerStingDuration, float NonArmoredPlayerStingDuration)
 {
 	local float StingDuration;
 	local name Reason;
@@ -3726,6 +3839,61 @@ simulated function bool IsLowerBodyInjured()
     return CurrentLimp > class'SwatPlayerConfig'.static.GetLimpThreshold();
 }
 
+simulated function bool IsBodilyInjured()
+{
+    local SwatPlayerReplicationInfo SPRI;
+
+    SPRI = SwatPlayerReplicationInfo(PlayerReplicationInfo);
+    if (Level.IsPlayingCOOP && SPRI != None)
+    {
+        if (SPRI.COOPPlayerStatus == STATUS_Injured)
+        {
+            return true;
+        }
+        if (SPRI.COOPPlayerStatus == STATUS_Healthy)
+        {
+            return false;
+        }
+    }
+
+    return (Health < default.Health)
+        || (CurrentLimp > 0.0)
+        || (GetNumberOfArmsInjured() > 0)
+        || (AccumulatedLimbInjury > 0.0);
+}
+
+// Restores bodily health and clears limb injuries (arms/legs/aim penalty) without restoring armor or helmet state
+function HealBodilyInjuries()
+{
+    local SwatGamePlayerController SGPC;
+    local SwatPlayerReplicationInfo SPRI;
+
+    Health = default.Health;
+    CurrentLimp = 0.0;
+    ArmInjuryFlags = ArmInjuryFlags & ~3;
+    AccumulatedLimbInjury = 0.0;
+
+    ChangeAnimation();
+
+    SGPC = SwatGamePlayerController(Controller);
+    if (SGPC != None)
+    {
+        SPRI = SwatPlayerReplicationInfo(SGPC.PlayerReplicationInfo);
+    }
+    if (SPRI == None)
+    {
+        SPRI = SwatPlayerReplicationInfo(PlayerReplicationInfo);
+    }
+    if (SPRI != None && !SPRI.bIsDead)
+    {
+        SPRI.COOPPlayerStatus = STATUS_Healthy;
+    }
+    if (SGPC != None)
+    {
+        SGPC.ClientOnOfficerHealed();
+    }
+}
+
 ///////////////////////////////////////////////////////////////////////////////
 simulated function OnSkeletalRegionHit(ESkeletalRegion RegionHit, vector HitLocation, vector HitNormal, int Damage, class<DamageType> DamageType, Actor Instigator)
 {
@@ -3941,7 +4109,7 @@ function BroadcastReportableReportedToTOC( IAmReportableCharacter ReportableChar
     for ( i = Level.ControllerList; i != None; i = i.NextController )
     {
         current = SwatGamePlayerController( i );
-        if ( current != None )
+        if ( current != None && !class'SwatGameInfo'.static.IsSuspectController( current ) )
         {
             log( self$"::BroadcastReportableReportedToTOC( "$ReportableCharacter$", "$inUniqueID$" ), current = "$current$", PlayerTag = "$PlayerTag$", PlayerName = "$PlayerName );
             current.ClientReportableReportedToTOC( ReportableCharacter, inUniqueID, PlayerTag, PlayerName );
@@ -4010,12 +4178,15 @@ simulated function OnEffectStopped(Actor inStoppedEffect, bool Completed)
 
     if (Completed)
     {
-        EffectEventName = CurrentReportableCharacter.GetEffectEventForReportResponseFromTOC();
-        if (EffectEventName != '')
+        if (!class'SwatGameInfo'.static.IsSuspectController(SwatGamePlayerController(Level.GetLocalPlayerController())))
         {
-            log("TOC is responding with "$EffectEventName);
-            TriggerEffectEvent(EffectEventName, Actor(CurrentReportableCharacter),
-                , , , , , , 'TOC');
+            EffectEventName = CurrentReportableCharacter.GetEffectEventForReportResponseFromTOC();
+            if (EffectEventName != '')
+            {
+                log("TOC is responding with "$EffectEventName);
+                TriggerEffectEvent(EffectEventName, Actor(CurrentReportableCharacter),
+                    , , , , , , 'TOC');
+            }
         }
     }
 
@@ -4031,6 +4202,11 @@ simulated function OnEffectInitialized(Actor inInitializedEffect);
 //
 // Allows the player to report the status of an unconscious or arrested player to
 // toc.
+
+simulated function bool HasBeenReportedToTOC()
+{
+    return bHasBeenReportedToTOC;
+}
 
 simulated function bool CanBeUsedNow()
 {
@@ -4054,14 +4230,14 @@ simulated function PostUsed()
 // IAmReportableCharacter implementation
 
 // Provides the effect event name to use when this ai is being reported to TOC
-simulated final function name GetEffectEventForReportingToTOC()
+simulated function name GetEffectEventForReportingToTOC()
 {
     return 'ReportedOfficerDownToTOC'; //Placeholder
 }
 
 // Provides the effect event name to use when TOC is responding to a report
 // about this ai
-simulated final function name GetEffectEventForReportResponseFromTOC()
+simulated function name GetEffectEventForReportResponseFromTOC()
 {
     return 'RepliedOfficerDown';
 }

@@ -18,7 +18,7 @@ function PostInitHook()
 //interface IInterested_GameEvent_PawnDied implementation
 function OnPawnDied(Pawn Pawn, Actor Killer, bool WasAThreat)
 {
-    if (!Pawn.IsA('SwatPlayer')) return;
+    if (!Pawn.IsA('SwatPlayer') || Pawn.IsA('NetPlayerCoopSuspects')) return;
 
     OnOfficerIncapacitated( Pawn, Killer );
 }
@@ -33,7 +33,7 @@ function OnPawnIncapacitated(Pawn Pawn, Actor Incapacitator, bool WasAThreat)
 
 function OnOfficerIncapacitated(Pawn Pawn, Actor Incapacitator)
 {
-    if( !Incapacitator.IsA('SwatPlayer') )
+    if( !Incapacitator.IsA('SwatPlayer') || Incapacitator.IsA('NetPlayerCoopSuspects') )
     {
         if (GetGame().DebugLeadership)
             log("[LEADERSHIP] "$class.name

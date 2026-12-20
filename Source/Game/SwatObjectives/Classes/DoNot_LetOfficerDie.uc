@@ -18,8 +18,9 @@ function UnRegisterGameEventsHook()
 function OnPawnIncapacitated(Pawn Pawn, Actor Incapacitator, bool WasAThreat)
 {
     if  (
-            !Pawn.IsA('SwatOfficer')
-        &&  !Pawn.IsA('SwatPlayer')
+            (!Pawn.IsA('SwatOfficer')
+        &&  !Pawn.IsA('SwatPlayer'))
+        ||  Pawn.IsA('NetPlayerCoopSuspects')
         )
         return;       //we don't care
 

@@ -389,7 +389,7 @@ function bool IsPawnWithinDistanceOfOfficers(Pawn TestPawn, float Distance, bool
 			{
 				IterOfficer = Iter.Pawn;
 
-				if (class'Pawn'.static.checkConscious(IterOfficer))
+				if (class'Pawn'.static.checkConscious(IterOfficer) && !IterOfficer.IsA('NetPlayerCoopSuspects'))
 				{
 					if ((VSize2D(IterOfficer.Location - TestPawn.Location) < Distance) && (! bRequiresLineOfSight || TestPawn.LineOfSightTo(IterOfficer)))
 						return true;
@@ -441,7 +441,7 @@ function bool IsActorWithinDistanceOfOfficers(Actor TestActor, float Distance)
 			{
 				IterOfficer = Iter.Pawn;
 
-				if (class'Pawn'.static.checkConscious(IterOfficer))
+				if (class'Pawn'.static.checkConscious(IterOfficer) && !IterOfficer.IsA('NetPlayerCoopSuspects'))
 				{
 					if (VSize2D(IterOfficer.Location - TestActor.Location) < Distance)
 						return true;

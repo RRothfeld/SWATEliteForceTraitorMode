@@ -9,6 +9,7 @@ class PlayerFocusInterface extends Engine.Actor
 
 import enum ESkeletalRegion from Engine.Actor;
 import enum EMaterialVisualType from Engine.Material;
+import enum EquipmentSlot from Engine.HandheldEquipment;
 
 var const config float                              Range;
 
@@ -439,13 +440,54 @@ function bool ContextMatches(SwatPlayer Player, Actor Target, PlayerInterfaceCon
 				return false; // PvP FIXME
 				break;
 			case 'CuffsOnPlayer':
+				if (Target != None && Target.IsA('NetPlayerCoopSuspects') && Player != None && !Player.IsA('NetPlayerCoopSuspects'))
+				{
+					return true;
+				}
 				return false; // PvP FIXME
 				break;
 			case 'ToolkitOnArrestedVIP':
 				return false; // PvP FIXME
 				break;
 			case 'ArrestablePlayer':
+				if (Target != None && Target.IsA('NetPlayerCoopSuspects') && Player != None && !Player.IsA('NetPlayerCoopSuspects'))
+				{
+					return true;
+				}
 				return false; // PvP FIXME
+				break;
+			case 'FirstAidKitOnOfficer':
+				if (Target != None
+					&& Target != Player
+					&& Target.IsA('NetPlayerCoop')
+					&& !Target.IsA('NetPlayerCoopSuspects')
+					&& Player != None
+					&& !Player.IsA('NetPlayerCoopSuspects')
+					&& Player.GetTacticalAidAvailableCount(Slot_AmmoBandolier) > 0
+					&& Pawn(Target) != None
+					&& (!class'Pawn'.static.CheckConscious(Pawn(Target)) || Pawn(Target).Health <= 0 || SwatPawn(Target).IsIncapacitated()))
+				{
+					return true;
+				}
+				return false;
+				break;
+			case 'FirstAidKitHealOfficer':
+				if (Target != None
+					&& Target != Player
+					&& Target.IsA('NetPlayerCoop')
+					&& !Target.IsA('NetPlayerCoopSuspects')
+					&& Player != None
+					&& !Player.IsA('NetPlayerCoopSuspects')
+					&& Player.GetTacticalAidAvailableCount(Slot_AmmoBandolier) > 0
+					&& SwatPlayer(Target) != None
+					&& class'Pawn'.static.CheckConscious(Pawn(Target))
+					&& Pawn(Target).Health > 0
+					&& !SwatPawn(Target).IsIncapacitated()
+					&& SwatPlayer(Target).IsBodilyInjured())
+				{
+					return true;
+				}
+				return false;
 				break;
 		}
 	}

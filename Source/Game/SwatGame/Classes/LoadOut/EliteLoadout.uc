@@ -148,3 +148,49 @@ simulated function bool GivenEquipmentIncludes(Name EquipmentName)
 
 	return false;
 }
+
+simulated event Destroyed()
+{
+	local int i;
+	local HandheldEquipment HHE;
+	local HandheldEquipmentModel EquipModel;
+
+	for (i = 0; i < GivenEquipment.Length; ++i)
+	{
+		if (GivenEquipment[i] != None)
+		{
+			HHE = HandheldEquipment(GivenEquipment[i]);
+			if (HHE != None)
+			{
+				EquipModel = HHE.GetFirstPersonModel();
+				if (EquipModel != None)
+				{
+					if (EquipModel.Base != None)
+					{
+						EquipModel.Base.DetachFromBone(EquipModel);
+						EquipModel.SetBase(None);
+					}
+					EquipModel.Hide();
+					EquipModel.Destroy();
+				}
+
+				EquipModel = HHE.GetThirdPersonModel();
+				if (EquipModel != None && !EquipModel.bIsDropped)
+				{
+					if (EquipModel.Base != None)
+					{
+						EquipModel.Base.DetachFromBone(EquipModel);
+						EquipModel.SetBase(None);
+					}
+					EquipModel.Hide();
+					EquipModel.Destroy();
+				}
+			}
+
+			GivenEquipment[i].Destroy();
+		}
+	}
+	GivenEquipment.Remove(0, GivenEquipment.Length);
+
+	Super.Destroyed();
+}

@@ -547,9 +547,8 @@ function OnPawnArrested( Pawn player, Pawn Arrester )
 
     swatVictim = SwatGamePlayerController(player.Controller);
 
-    // In Coop, we don't want to do any of this stuff. In Coop, swatVictim
-    // will be None because the arrestee is an AI.
-    if ( swatVictim != None )
+    // In Coop, we don't want to do any of this stuff (arrests are broadcast via SwatGameInfo.BroadcastArrested).
+    if ( swatVictim != None && !Level.IsCOOPServer )
     {
     swatArrester = SwatGamePlayerController(Arrester.Controller);
     swatVictimInfo = SwatPlayerReplicationInfo(swatVictim.PlayerReplicationInfo);

@@ -18,8 +18,8 @@ function PostInitHook()
 //interface IInterested_GameEvent_PawnDied implementation
 function OnPawnTased(Pawn Pawn, Actor Taser)
 {
-    if (!Pawn.IsA('SwatOfficer') && !Pawn.IsA('SwatPlayer')) return;
-	if (!Taser.IsA('SwatPlayer')) return;
+    if ((!Pawn.IsA('SwatOfficer') && !Pawn.IsA('SwatPlayer')) || Pawn.IsA('NetPlayerCoopSuspects')) return;
+	if (!Taser.IsA('SwatPlayer') || Taser.IsA('NetPlayerCoopSuspects')) return;
 
 	numInfractions++;
 	TriggerPenaltyMessage(Pawn(Taser));

@@ -667,6 +667,18 @@ function bool OnMessageRecieved( String Msg, Name Type )
         case 'ViewingFromVIPEvent':
             ImportantMessageDisplays[eIMDType.IMD_RespawnMessages].MessageRecieved( ViewingFromVIP$Msg );
             break;
+        case 'SuspectSelectionEvent':
+            if( Msg != "" )
+            {
+                ImportantMessageDisplays[eIMDType.IMD_RespawnMessages].bMultiLine = true;
+                ImportantMessageDisplays[eIMDType.IMD_RespawnMessages].bAllowHTMLTextFormatting = true;
+                ImportantMessageDisplays[eIMDType.IMD_RespawnMessages].MessageRecieved( FormatSuspectSelectionDisplay( Msg ), -1.0 );
+            }
+            else
+            {
+                ImportantMessageDisplays[eIMDType.IMD_RespawnMessages].ClearDisplay();
+            }
+            break;
 
 		case 'DebugMessage':
                 SendMessageToChat( Msg, Type );
@@ -677,6 +689,48 @@ function bool OnMessageRecieved( String Msg, Name Type )
     }
 
     return true;
+}
+
+private function string GetPrimaryKeyForBinding(string BindingCmd, string FallbackKey)
+{
+    local string Keys;
+    local int CommaPos;
+
+    if (ViewportOwner != None && ViewportOwner.Actor != None)
+    {
+        Keys = ViewportOwner.Actor.ConsoleCommand("GETLOCALIZEDKEYFORBINDING " $ BindingCmd);
+    }
+
+    if (Keys == "")
+    {
+        return FallbackKey;
+    }
+
+    CommaPos = InStr(Keys, ",");
+    if (CommaPos > 0)
+    {
+        Keys = Left(Keys, CommaPos);
+    }
+
+    return Keys;
+}
+
+private function string FormatSuspectSelectionDisplay(string BaseMsg)
+{
+    local string LockKey;
+    local string SurrenderKey;
+
+    LockKey = GetPrimaryKeyForBinding("CheckLockDedicated", "");
+    if (LockKey == "")
+    {
+        LockKey = GetPrimaryKeyForBinding("Melee", "B");
+    }
+
+    SurrenderKey = GetPrimaryKeyForBinding("Surrender", "K");
+
+    return BaseMsg
+        $ "  [c=666666]|  [c=FFE066]" $ LockKey $ " [c=CCCCCC]Lock/Unlock Doors"
+        $ "  [c=666666]|  [c=FFE066]" $ SurrenderKey $ " [c=CCCCCC]Surrender (halves respawn)";
 }
 
 function UpdateTimers()

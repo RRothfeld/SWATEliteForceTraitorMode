@@ -70,6 +70,11 @@ simulated protected function AssertOtherIsValid()
         $", which is not an IAmUsedByWedge.");
 }
 
+static function bool IsUsableByPlayer()
+{
+    return true;
+}
+
 defaultproperties
 {
     Slot=SLOT_Wedge

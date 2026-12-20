@@ -59,6 +59,8 @@ private function FindInitialReportableCharacters()
 // IInterested_GameEvent_PawnDied implementation
 function OnPawnDied(Pawn Pawn, Actor Killer, bool WasAThreat)
 {
+    if (Pawn.IsA('NetPlayerCoopSuspects'))
+        return;
     if (Pawn.IsA('IAmReportableCharacter'))
         AddReportableCharacter(IAmReportableCharacter(Pawn), 'PawnDied');
 }
@@ -68,6 +70,8 @@ function OnPawnDied(Pawn Pawn, Actor Killer, bool WasAThreat)
 // IInterested_GameEvent_PawnArrested implementation
 function OnPawnArrested( Pawn Pawn, Pawn Arrester )
 {
+    if (Pawn.IsA('NetPlayerCoopSuspects'))
+        return;
     if (Pawn.IsA('IAmReportableCharacter'))
         AddReportableCharacter(IAmReportableCharacter(Pawn), 'PawnArrested');
 }
@@ -77,6 +81,8 @@ function OnPawnArrested( Pawn Pawn, Pawn Arrester )
 // IInterested_GameEvent_PawnIncapacitated implementation
 function OnPawnIncapacitated(Pawn Pawn, Actor Incapacitator, bool WasAThreat)
 {
+    if (Pawn.IsA('NetPlayerCoopSuspects'))
+        return;
     if (Pawn.IsA('IAmReportableCharacter'))
         AddReportableCharacter(IAmReportableCharacter(Pawn), 'PawnIncapacitated');
 }
@@ -128,6 +134,14 @@ function OnReportableReportedToTOC(IAmReportableCharacter ReportableCharacter, P
 
     assert(ReportableCharacter != None);
 
+    // Map reported player-controlled Co-op suspect proxy to its linked SwatEnemy entry
+    if (NetPlayerCoopSuspects(ReportableCharacter) != None)
+    {
+        ReportableCharacter = NetPlayerCoopSuspects(ReportableCharacter).GetLinkedEnemy();
+        if (ReportableCharacter == None)
+            return;
+    }
+
     // Verify that this character was in our ReportableCharacters array
     for (i = 0; i < ReportableCharacters.length; i++)
     {
@@ -163,6 +177,36 @@ function OnReportableReportedToTOC(IAmReportableCharacter ReportableCharacter, P
                 $" to the list of ReportedCharacters because ReportableReportedToTOC"
                 $". ReportedCharacters.length="$ReportedCharacters.length
                 $" (ReportableCharacters.length="$ReportableCharacters.length$")");
+    }
+
+    assert(ReportedCharacters.length <= ReportableCharacters.length);
+}
+
+///////////////////////////////////////
+
+function OnOfficerRevived(Pawn RevivedOldPawn)
+{
+    local IAmReportableCharacter ReportableCharacter;
+    local int i;
+
+    ReportableCharacter = IAmReportableCharacter(RevivedOldPawn);
+    if (ReportableCharacter == None)
+        return;
+
+    for (i = ReportedCharacters.length - 1; i >= 0; --i)
+    {
+        if (ReportedCharacters[i] == ReportableCharacter)
+        {
+            ReportedCharacters.Remove(i, 1);
+        }
+    }
+
+    for (i = ReportableCharacters.length - 1; i >= 0; --i)
+    {
+        if (ReportableCharacters[i] == ReportableCharacter)
+        {
+            ReportableCharacters.Remove(i, 1);
+        }
     }
 
     assert(ReportedCharacters.length <= ReportableCharacters.length);

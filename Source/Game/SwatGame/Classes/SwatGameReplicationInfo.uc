@@ -410,6 +410,43 @@ function VoteNo(PlayerController PC)
 	}
 }
 
+function ServerBroadcastEffectEvent(    Actor SourceActor,
+                                        String UniqueIdentifier,
+                                        name EffectEvent,
+                                        optional Actor Other,
+                                        optional Material TargetMaterial,
+                                        optional Vector HitLocation,
+                                        optional Rotator HitNormal,
+                                        optional bool PlayOnOther,
+                                        optional bool QueryOnly,
+                                        optional IEffectObserver Observer,
+                                        optional name ReferenceTag )
+{
+    local Controller Itr;
+    local bool bIsOfficerComms;
+
+    bIsOfficerComms = (Observer != None && Actor(Observer) != None && Actor(Observer).IsA('HighGroundVolume'))
+        || ReferenceTag == 'TOC'
+        || ReferenceTag == 'Sierra1'
+        || ReferenceTag == 'Sierra2';
+
+    Itr = Level.ControllerList;
+    while ( Itr != None )
+    {
+        if ( Itr.IsA( 'PlayerController' ) )
+        {
+            if ( bIsOfficerComms && class'SwatGameInfo'.static.IsSuspectController( SwatGamePlayerController(Itr) ) )
+            {
+                Itr = Itr.NextController;
+                continue;
+            }
+
+            PlayerController(Itr).ClientBroadcastEffectEvent( SourceActor, UniqueIdentifier, string(EffectEvent), Other, TargetMaterial, HitLocation, HitNormal, PlayOnOther, QueryOnly, Observer, String(ReferenceTag) );
+        }
+        Itr = Itr.NextController;
+    }
+}
+
 ///////////////////////////////////////////////////////////////////////////////
 
 simulated function SetPlayerWithItem(PlayerReplicationInfo NewPlayer)

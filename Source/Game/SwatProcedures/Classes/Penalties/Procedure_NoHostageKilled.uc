@@ -18,7 +18,7 @@ function OnPawnDied(Pawn Pawn, Actor Killer, bool WasAThreat)
 {
     if (!Pawn.IsA('SwatHostage')) return;
 
-    if( !Killer.IsA('SwatPlayer') && Pawn(Killer).GetActiveItem().GetSlot() != Slot_Detonator && !Killer.IsA('SniperPawn') )
+    if( ((!Killer.IsA('SwatPlayer') || Killer.IsA('NetPlayerCoopSuspects')) && Pawn(Killer).GetActiveItem().GetSlot() != Slot_Detonator && !Killer.IsA('SniperPawn')) )
     {
         if (GetGame().DebugLeadership)
             log("[LEADERSHIP] "$class.name

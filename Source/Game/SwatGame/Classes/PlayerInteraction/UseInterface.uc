@@ -117,6 +117,9 @@ simulated function Interact()
             return;         //nothing to use
 
         PC = SwatGamePlayerController(Level.GetLocalPlayerController());
+        if (PC != None && PC.Pawn != None && PC.Pawn.IsA('NetPlayerCoopSuspects') && DoorModel(Target) == None)
+            return;
+
         if (Target.CanBeUsedNow())
         {
             log( "...UniqueID="$Target.UniqueID() );
@@ -138,6 +141,10 @@ function bool ContextMatches(SwatPlayer Player, Actor Target, PlayerInterfaceCon
 	UseContext = UseInterfaceContext(Context);
 	UsedItem = ICanBeUsed(Target);
 	SwatPawn = SwatPawn(Target);
+
+	// Controlled suspects may only interact with doors (not TOC reports, evidence, bombs, or hostages)
+	if (Player != None && Player.IsA('NetPlayerCoopSuspects') && DoorModel(Target) == None)
+		return false;
 	if(UsedItem == None)
 	{
 		return false; // this thing can't be used (?)

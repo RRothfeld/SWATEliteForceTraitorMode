@@ -165,6 +165,29 @@ final private function HighGroundCondition QueueExtract()
     return returnType;
 }
 
+// Treat player-controlled suspects (NetPlayerCoopSuspects) as SwatEnemy rather than SwatPlayer for HighGround/Sniper callouts
+final private function bool MatchesActorType( Actor Target, Name RequiredType )
+{
+    if ( Target == None )
+    {
+        return false;
+    }
+
+    if ( Target.IsA( 'NetPlayerCoopSuspects' ) )
+    {
+        if ( RequiredType == 'SwatPlayer' || RequiredType == 'NetPlayer' || RequiredType == 'NetPlayerCoop' || RequiredType == 'SwatOfficer' )
+        {
+            return false;
+        }
+        if ( RequiredType == 'SwatEnemy' )
+        {
+            return true;
+        }
+    }
+
+    return Target.IsA( RequiredType );
+}
+
 // Return a HighGroundCondition if found in the Conditions array
 final private function HighGroundCondition FindCondition( Actor inSubject, Name inAction, Actor inObject )
 {
@@ -173,9 +196,9 @@ final private function HighGroundCondition FindCondition( Actor inSubject, Name 
 
     for ( ct = 0; ct < Conditions.Length; ct ++ )
     {
-        if ( inSubject.IsA( Conditions[ct].Subject ) && inAction == Conditions[ct].Action )
+        if ( MatchesActorType( inSubject, Conditions[ct].Subject ) && inAction == Conditions[ct].Action )
         {
-            if ( inObject == None || ( inObject.IsA( Conditions[ct].Object ) ) )
+            if ( inObject == None || MatchesActorType( inObject, Conditions[ct].Object ) )
             {
                 // TODO: handle archetypes
                 /*if ( Conditions[ct].Archetype != '' )
@@ -296,9 +319,19 @@ simulated function OnEffectStarted(Actor inStartedEffect)
 
 simulated function OnEffectStopped(Actor inStoppedEffect, bool Completed)
 {
+    local SwatPlayer AnyPlayer;
+
     if (Completed)
     {
-        GetAnySwatPlayer().TriggerEffectEvent('RepliedAcknowledged', , , , , , , , 'TOC');
+        if (class'SwatGameInfo'.static.IsSuspectController(SwatGamePlayerController(Level.GetLocalPlayerController())))
+        {
+            return;
+        }
+        AnyPlayer = GetAnySwatPlayer();
+        if (AnyPlayer != None)
+        {
+            AnyPlayer.TriggerEffectEvent('RepliedAcknowledged', , , , , , , , 'TOC');
+        }
     }
 }
 
@@ -307,9 +340,20 @@ simulated function OnEffectInitialized(Actor inInitializedEffect);
 simulated function SwatPlayer GetAnySwatPlayer()
 {
     local SwatPlayer Player;
+    local SwatPlayer Fallback;
 
     foreach AllActors(class 'SwatPlayer', Player)
-        return Player;
+    {
+        if (!Player.IsA('NetPlayerCoopSuspects'))
+        {
+            return Player;
+        }
+        if (Fallback == None)
+        {
+            Fallback = Player;
+        }
+    }
+    return Fallback;
 }
 
 // Event triggers, possible things that a highground volume might be interested in

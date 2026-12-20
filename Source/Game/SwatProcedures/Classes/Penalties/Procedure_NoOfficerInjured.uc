@@ -15,13 +15,13 @@ function PostInitHook()
 
 function OnPawnDamaged(Pawn Pawn, Actor Damager)
 {
-    if( !Pawn.IsA('SwatOfficer') && !Pawn.IsA('SwatPlayer') ) return;
+    if( (!Pawn.IsA('SwatOfficer') && !Pawn.IsA('SwatPlayer')) || Pawn.IsA('NetPlayerCoopSuspects') ) return;
 
     // For coop, we want to allow this penalty, but only if the damager is from another player.
     // Self-damage should not affect this penalty.
     if( Pawn.IsA('SwatPlayer') && Pawn == Damager) return;
 
-    if( !Damager.IsA('SwatPlayer') )
+    if( !Damager.IsA('SwatPlayer') || Damager.IsA('NetPlayerCoopSuspects') )
     {
         if (GetGame().DebugLeadership)
             log("[LEADERSHIP] "$class.name

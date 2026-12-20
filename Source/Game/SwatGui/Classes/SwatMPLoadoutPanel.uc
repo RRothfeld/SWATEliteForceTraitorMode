@@ -89,10 +89,12 @@ function ChangeLoadOut( Pocket thePocket )
         case Pocket_PrimaryWeapon:
         case Pocket_PrimaryAmmo:
             SwatGUIController(Controller).SetMPLoadOutPocketWeapon( Pocket_PrimaryWeapon, MyCurrentLoadOut.LoadOutSpec[Pocket.Pocket_PrimaryWeapon], MyCurrentLoadOut.LoadOutSpec[Pocket.Pocket_PrimaryAmmo] );
+            SwatGUIController(Controller).SetMPLoadoutPrimaryAmmo( MyCurrentLoadOut.GetPrimaryAmmoCount() );
             break;
         case Pocket_SecondaryWeapon:
         case Pocket_SecondaryAmmo:
             SwatGUIController(Controller).SetMPLoadOutPocketWeapon( Pocket_SecondaryWeapon, MyCurrentLoadOut.LoadOutSpec[Pocket.Pocket_SecondaryWeapon], MyCurrentLoadOut.LoadOutSpec[Pocket.Pocket_SecondaryAmmo] );
+            SwatGUIController(Controller).SetMPLoadoutSecondaryAmmo( MyCurrentLoadOut.GetSecondaryAmmoCount() );
             break;
 		    case Pocket_CustomSkin:
 			      SwatGUIController(Controller).SetMPLoadOutPocketCustomSkin( Pocket_CustomSkin, String(EquipmentList[thePocket].GetObject()) );
@@ -110,9 +112,9 @@ protected function MagazineCountChange(GUIComponent Sender) {
 
   Super.MagazineCountChange(Sender);
 
-  if(ActivePocket == Pocket_PrimaryWeapon) {
+  if(ActivePocket == Pocket_PrimaryWeapon || ActivePocket == Pocket_PrimaryAmmo) {
     SwatGUIController(Controller).SetMPLoadoutPrimaryAmmo(SenderEdit.Value);
-  } else if(ActivePocket == Pocket_SecondaryWeapon) {
+  } else if(ActivePocket == Pocket_SecondaryWeapon || ActivePocket == Pocket_SecondaryAmmo) {
     SwatGUIController(Controller).SetMPLoadoutSecondaryAmmo(SenderEdit.Value);
   }
 

@@ -733,6 +733,9 @@ function ServerRequestInteract( ICanBeUsed Target, String UniqueID )
 
     if ( Target != None && Target.CanBeUsedNow() )
     {
+        // Controlled Co-op suspects may only use doors (no TOC reporting, evidence securing, or officer interactions)
+        if ( Pawn != None && Pawn.IsA('NetPlayerCoopSuspects') && !Actor(Target).IsA('DoorModel') )
+            return;
         if (Level.GetEngine().EnableDevTools)
             mplog( "...1" );
 

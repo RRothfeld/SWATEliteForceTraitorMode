@@ -48,7 +48,7 @@ function OnGivenToOwner()
     //if(ProtectedRegion != REGION_None) // this line apparently breaks the gas mask --eez
       PawnOwner.SetProtection(ProtectedRegion, self);
 
-    if (WearerMesh != None && WearerMesh != PawnOwner.Mesh)
+    if (WearerMesh != None && WearerMesh != PawnOwner.Mesh && !PawnOwner.IsA('NetPlayerCoopSuspects'))
         PawnOwner.SwitchToMesh(WearerMesh);
 }
 

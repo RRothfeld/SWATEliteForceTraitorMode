@@ -1144,15 +1144,42 @@ log("[dkaplan] >>> NetRoundStart()" );
         OnMissionStarted();
     }
 
-    // Restart players
+    // Pass 1: Restart officers and notify all players that the round has started first.
+    // On a listen server, Level.ControllerList visits remote clients before the host;
+    // running ClientRoundStarted() for everyone first ensures the server transitions to
+    // GAMESTATE_MidGame (and clients close the pre-game lobby) before SuspectSelection begins.
     for (Controller = Level.ControllerList; Controller != None; Controller = Controller.NextController)
     {
         SwatController = SwatGamePlayerController(Controller);
         if (SwatController != None && SwatController.SwatRepoPlayerItem != None && SwatController.SwatRepoPlayerItem.IsReadyToSpawn() )
         {
-            SGI.RestartPlayer(Controller);
-            SwatController.SwatRepoPlayerItem.SetHasEnteredFirstRound();
-            SwatController.ClientRoundStarted();
+            if (Level.IsCOOPServer && class'SwatGameInfo'.static.IsSuspectController(SwatController))
+            {
+                SwatController.SwatRepoPlayerItem.SetHasEnteredFirstRound();
+                SwatController.ClientRoundStarted();
+            }
+            else
+            {
+                SGI.RestartPlayer(Controller);
+                SwatController.SwatRepoPlayerItem.SetHasEnteredFirstRound();
+                SwatController.ClientRoundStarted();
+            }
+        }
+    }
+
+    // Pass 2: Enter suspect selection for all Co-op Suspect-team players (host and remote clients)
+    if (Level.IsCOOPServer)
+    {
+        for (Controller = Level.ControllerList; Controller != None; Controller = Controller.NextController)
+        {
+            SwatController = SwatGamePlayerController(Controller);
+            if (SwatController != None
+                && SwatController.SwatRepoPlayerItem != None
+                && SwatController.SwatRepoPlayerItem.IsReadyToSpawn()
+                && class'SwatGameInfo'.static.IsSuspectController(SwatController))
+            {
+                SwatController.BeginSuspectSelection();
+            }
         }
     }
 }

@@ -1313,6 +1313,30 @@ function OnEscaped()
 	SwatGameInfo(Level.Game).GameEvents.SuspectEscaped.Triggered(self);
 }
 
+simulated function SetHiddenNetEquipment(bool bHide)
+{
+	local int i;
+
+	for (i = 0; i < NetEquipment.Length; ++i)
+	{
+		if (NetEquipment[i] != None)
+		{
+			NetEquipment[i].bHidden = bHide;
+		}
+	}
+
+	if (Instance != None)
+	{
+		for (i = 0; i < Instance.Equipment.Length; ++i)
+		{
+			if (Instance.Equipment[i] != None)
+			{
+				Instance.Equipment[i].bHidden = bHide;
+			}
+		}
+	}
+}
+
 defaultproperties
 {
     bNoRepMesh=false

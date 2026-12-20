@@ -109,7 +109,7 @@ simulated function bool IsPrimaryWeapon( HandheldEquipment theItem )
 
 simulated event ReplicatedPrimaryWeaponClassInfoOnChanged()
 {
-    //local Vector NoDirection;
+    local HandheldEquipmentModel OldModel;
 
     if (Level.GetEngine().EnableDevTools)
         mplog( self$"---SwatEnemy::ReplicatedPrimaryWeaponClassInfoOnChanged()." );
@@ -117,7 +117,19 @@ simulated event ReplicatedPrimaryWeaponClassInfoOnChanged()
     if( PrimaryWeapon != None )
     {
         mplog( "...destroying previous" );
+        OldModel = PrimaryWeapon.GetThirdPersonModel();
+        if (OldModel != None && !OldModel.bIsDropped)
+        {
+            if (OldModel.Base != None)
+            {
+                OldModel.Base.DetachFromBone(OldModel);
+                OldModel.SetBase(None);
+            }
+            OldModel.Hide();
+            OldModel.Destroy();
+        }
         PrimaryWeapon.Destroy();
+        PrimaryWeapon = None;
     }
 
     if ( ReplicatedPrimaryWeaponClass != None )
@@ -138,18 +150,35 @@ simulated event ReplicatedPrimaryWeaponClassInfoOnChanged()
             PrimaryWeapon.Equip();
         }
     }
+
+    if (bHidden)
+    {
+        SetHiddenModelsForTakeover(true);
+    }
 }
 
 simulated event ReplicatedBackupWeaponClassInfoOnChanged()
 {
-    //local Vector NoDirection;
+    local HandheldEquipmentModel OldModel;
 
     mplog( self$"---SwatEnemy::ReplicatedBackupWeaponClassInfoOnChanged()." );
 
     if( BackupWeapon != None )
     {
         mplog( "...destroying previous" );
+        OldModel = BackupWeapon.GetThirdPersonModel();
+        if (OldModel != None && !OldModel.bIsDropped)
+        {
+            if (OldModel.Base != None)
+            {
+                OldModel.Base.DetachFromBone(OldModel);
+                OldModel.SetBase(None);
+            }
+            OldModel.Hide();
+            OldModel.Destroy();
+        }
         BackupWeapon.Destroy();
+        BackupWeapon = None;
     }
 
     if ( ReplicatedBackupWeaponClass != None )
@@ -169,6 +198,11 @@ simulated event ReplicatedBackupWeaponClassInfoOnChanged()
             BackupWeapon.Equip();
         }
     }
+
+    if (bHidden)
+    {
+        SetHiddenModelsForTakeover(true);
+    }
 }
 
 
@@ -182,6 +216,11 @@ simulated event OnDesiredAIEquipmentChanged()
         {
             BackupWeapon.Equip();
         }
+    }
+
+    if (bHidden)
+    {
+        SetHiddenModelsForTakeover(true);
     }
 }
 
@@ -219,8 +258,9 @@ simulated function DestroyEquipment()
 
 event bool IgnoresSeenPawnsOfType(class<Pawn> SeenType)
 {
-    // we can only see SwatOfficers or SwatPlayers
+    // we can only see SwatOfficers or SwatPlayers (excluding player-controlled Co-op suspects)
     return (ClassIsChildOf(SeenType, class'SwatGame.SwatEnemy') ||
+			SeenType.Name == 'NetPlayerCoopSuspects' ||
 			ClassIsChildOf(SeenType, class'SwatGame.SwatHostage') ||
 		    ClassIsChildOf(SeenType, class'SwatGame.SwatTrainer') ||
 			ClassIsChildOf(SeenType, class'SwatGame.SniperPawn'));
@@ -317,6 +357,7 @@ protected function ConstructCharacterAI()
 	characterResource.addAbility(new class'SwatAICommon.EnemyComplianceAction');
 	characterResource.addAbility(new class'SwatAICommon.EnemyCowerAction');
 	characterResource.addAbility(new class'SwatAICommon.PickUpWeaponAction');
+	characterResource.addAbility(new class'SwatAICommon.ReturnToPostAction');
 
     // @NOTE: See comments below. [darren]
     ConstructCharacterAIHook(characterResource);
@@ -586,9 +627,9 @@ simulated function NotifyNearbyEnemiesOfDeath(Pawn Killer)
 			if ((VSize2D(Iter.Location - Location) < class'SwatEnemyConfig'.default.MinDistanceToAffectMoraleOfOtherEnemiesUponDeath) &&
 				LineOfSightTo(Iter))
 			{
-        if(Killer.IsA('SwatOfficer') || Killer.IsA('SwatPlayer') || Killer.IsA('NetPlayer'))
+        if((Killer.IsA('SwatOfficer') || Killer.IsA('SwatPlayer') || Killer.IsA('NetPlayer')) && !Killer.IsA('NetPlayerCoopSuspects'))
 				    SwatEnemy(Iter).GetEnemyCommanderAction().NotifyNearbyEnemyKilled(self, Killer);
-        else if(Killer.IsA('SwatEnemy'))
+        else if(Killer.IsA('SwatEnemy') || Killer.IsA('NetPlayerCoopSuspects'))
             SwatEnemy(Iter).GetEnemyCommanderAction().NotifyEnemyShotByEnemy(self, /*The actual damage is not used*/ 0.0, Killer);
 			}
 		}
@@ -889,7 +930,16 @@ simulated final function DropWeapon(HandheldEquipment Weapon, vector WeaponSpace
 	}
 	else
 	{
-		DetachFromBone(Weapon);
+		// On remote clients GetActiveItem() often replicates as None (RemoteRole=ROLE_None weapons),
+		// so we must still unequip and detach WeaponModel rather than the non-attached Weapon actor.
+		Weapon.HACK_QuickUnequipForAIDropWeapon();
+	}
+
+	DetachFromBone(WeaponModel);
+	if (WeaponModel.Base != None)
+	{
+		WeaponModel.Base.DetachFromBone(WeaponModel);
+		WeaponModel.SetBase(None);
 	}
 
 	// remove any references to the weapon
@@ -1347,6 +1397,377 @@ function bool EnteredFleeSafeguard()
 function bool HasEvidence()
 {
 	return HeldEvidence != None;
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// Suspect Mode takeover helpers (no new variables - native class layout safe)
+
+simulated function SetHiddenModelsForTakeover(bool bHide)
+{
+	local HandheldEquipmentModel WeaponModel;
+
+	bHidden = bHide;
+
+	if (PrimaryWeapon != None)
+	{
+		WeaponModel = PrimaryWeapon.GetThirdPersonModel();
+		if (WeaponModel != None)
+		{
+			if (bHide)
+				WeaponModel.Hide();
+			else
+				WeaponModel.Show();
+		}
+	}
+
+	if (BackupWeapon != None)
+	{
+		WeaponModel = BackupWeapon.GetThirdPersonModel();
+		if (WeaponModel != None)
+		{
+			if (bHide)
+				WeaponModel.Hide();
+			else if (BackupWeapon == GetActiveItem())
+				WeaponModel.Show();
+		}
+	}
+
+	SetHiddenNetEquipment(bHide);
+}
+
+function NotifyClientsHiddenForTakeover(bool bHide)
+{
+	local Controller Iter;
+	local Controller LocalPC;
+	local SwatGamePlayerController SGPC;
+
+	if (Level.NetMode != NM_ListenServer && Level.NetMode != NM_DedicatedServer)
+	{
+		return;
+	}
+
+	LocalPC = Level.GetLocalPlayerController();
+	for (Iter = Level.ControllerList; Iter != None; Iter = Iter.NextController)
+	{
+		SGPC = SwatGamePlayerController(Iter);
+		if (SGPC != None && SGPC != LocalPC)
+		{
+			SGPC.ClientSetEnemyHiddenForTakeover(self, bHide);
+		}
+	}
+}
+
+function ParkForPlayerTakeover()
+{
+	if (AIData == None)
+	{
+		AIData = new(None) class'SwatGame.SwatAIData';
+	}
+
+	if (!AIData.bHasSavedOriginalPost)
+	{
+		if (AIData.SpawnedFrom != None)
+		{
+			AIData.OriginalPostLocation = AIData.SpawnedFrom.Location;
+			AIData.OriginalPostRotation = AIData.SpawnedFrom.Rotation;
+		}
+		else
+		{
+			AIData.OriginalPostLocation = Location;
+			AIData.OriginalPostRotation = Rotation;
+		}
+		AIData.bHasSavedOriginalPost = true;
+	}
+
+	AIData.PreTakeoverHealth = Health;
+	AIData.SurrenderedByPlayerName = "";
+
+	DisableAim();
+	DisableCollisionAvoidance();
+	SetPhysics(PHYS_None);
+	SetCollision(false, false, false);
+	bCollideWorld = false;
+
+	if (GetEnemyCommanderAction() != None)
+	{
+		GetEnemyCommanderAction().PauseForPlayerTakeover();
+	}
+
+	DisableAwareness();
+	DisableVision(false);
+	DisableHearing(false);
+
+	SetHiddenModelsForTakeover(true);
+	NotifyClientsHiddenForTakeover(true);
+}
+
+function RestoreFromPlayerTakeover(vector NewLoc, rotator NewRot, int NewHealth, optional bool bAlertedByPlayer)
+{
+	local bool bPlaced;
+	local bool bInjuredOrAlerted;
+	local bool bHasPost;
+	local vector PostLoc;
+	local rotator PostRot;
+
+	bInjuredOrAlerted = bAlertedByPlayer;
+	if (AIData != None)
+	{
+		AIData.SurrenderedByPlayerName = "";
+		if (NewHealth < AIData.PreTakeoverHealth)
+		{
+			bInjuredOrAlerted = true;
+		}
+		bHasPost = AIData.bHasSavedOriginalPost;
+		PostLoc  = AIData.OriginalPostLocation;
+		PostRot  = AIData.OriginalPostRotation;
+	}
+
+	Health = Max(1, NewHealth);
+
+	// Place cleanly at NewLoc (proxy pawn collision is already disabled before calling this)
+	bCollideWorld = true;
+	SetCollision(true, true, true);
+	bPlaced = SetLocation(NewLoc);
+	if (!bPlaced)
+	{
+		bPlaced = SetLocation(NewLoc + vect(0, 0, 16));
+	}
+	if (!bPlaced)
+	{
+		bPlaced = SetLocation(NewLoc + vect(0, 0, 32));
+	}
+	if (!bPlaced)
+	{
+		bCollideWorld = false;
+		SetLocation(NewLoc);
+		bCollideWorld = true;
+	}
+
+	NewRot.Pitch = 0;
+	NewRot.Roll = 0;
+	SetRotation(NewRot);
+	DesiredRotation = NewRot;
+	Velocity = vect(0, 0, 0);
+	Acceleration = vect(0, 0, 0);
+	SetPhysics(PHYS_Walking);
+
+	SetHiddenModelsForTakeover(false);
+	NotifyClientsHiddenForTakeover(false);
+
+	if (GetActiveItem() == None && PrimaryWeapon != None)
+	{
+		PrimaryWeapon.Equip();
+	}
+
+	EnableAwareness();
+	EnableVision();
+	EnableHearing();
+	EnableCollisionAvoidance();
+
+	if (GetEnemyCommanderAction() != None)
+	{
+		GetEnemyCommanderAction().ResumeFromPlayerTakeover(bHasPost, PostLoc, PostRot, bInjuredOrAlerted);
+	}
+}
+
+// Restores the suspect at the player's location and immediately triggers native AI surrender (drop weapon + kneel with hands up)
+function RestoreAndSurrenderFromPlayerTakeover(vector NewLoc, rotator NewRot, int NewHealth, optional string SurrenderedByName)
+{
+	local bool bPlaced;
+
+	if (AIData == None)
+	{
+		AIData = new(None) class'SwatGame.SwatAIData';
+	}
+	AIData.SurrenderedByPlayerName = SurrenderedByName;
+
+	Health = Max(1, NewHealth);
+
+	bCollideWorld = true;
+	SetCollision(true, true, true);
+	bPlaced = SetLocation(NewLoc);
+	if (!bPlaced)
+	{
+		bPlaced = SetLocation(NewLoc + vect(0, 0, 16));
+	}
+	if (!bPlaced)
+	{
+		bPlaced = SetLocation(NewLoc + vect(0, 0, 32));
+	}
+	if (!bPlaced)
+	{
+		bCollideWorld = false;
+		SetLocation(NewLoc);
+		bCollideWorld = true;
+	}
+
+	NewRot.Pitch = 0;
+	NewRot.Roll = 0;
+	SetRotation(NewRot);
+	DesiredRotation = NewRot;
+	Velocity = vect(0, 0, 0);
+	Acceleration = vect(0, 0, 0);
+	SetPhysics(PHYS_Walking);
+
+	SetHiddenModelsForTakeover(false);
+	NotifyClientsHiddenForTakeover(false);
+
+	// Ensure weapon is equipped before ComplianceAction runs so drop-weapon anim and securable evidence drop cleanly
+	if (GetActiveItem() == None && PrimaryWeapon != None)
+	{
+		PrimaryWeapon.Equip();
+	}
+
+	EnableAwareness();
+	EnableVision();
+	EnableHearing();
+	EnableCollisionAvoidance();
+
+	if (GetEnemyCommanderAction() != None)
+	{
+		GetEnemyCommanderAction().ForceSurrenderFromPlayerTakeover();
+	}
+}
+
+// Outcome: 1 = Incapacitated, 2 = Killed, 3 = Arrested
+function ForceNeutralizedFromPlayerProxy(int Outcome, Pawn Instigator, class<DamageType> DamageType, vector DropLoc)
+{
+	local HandheldEquipmentModel WeaponModel;
+
+	if (AIData == None)
+	{
+		AIData = new(None) class'SwatGame.SwatAIData';
+	}
+	AIData.bNeutralizedViaPlayerProxy = true;
+
+	DisableVision(true);
+	DisableHearing(true);
+	DisableCollisionAvoidance();
+
+	bCollideWorld = false;
+	SetLocation(DropLoc);
+
+	// Unhide primary weapon model and place it at DropLoc so DropAllWeapons drops securable evidence where the player fell
+	if (PrimaryWeapon != None)
+	{
+		WeaponModel = PrimaryWeapon.GetThirdPersonModel();
+		if (WeaponModel != None)
+		{
+			DetachFromBone(WeaponModel);
+			WeaponModel.SetBase(None);
+			WeaponModel.SetLocation(DropLoc);
+			WeaponModel.Show();
+		}
+	}
+
+	DropAllWeapons();
+
+	if (HeldEvidence != None)
+	{
+		DropAllEvidence(false);
+	}
+
+	if (Outcome == 1)
+	{
+		BecomeAThreat();
+		Health = 1;
+		SetIncapacitated(true);
+		SwatGameInfo(Level.Game).GameEvents.PawnIncapacitated.Triggered(self, Instigator, true, DamageType);
+	}
+	else if (Outcome == 2)
+	{
+		BecomeAThreat();
+		SetIncapacitated(false);
+		Health = 0;
+		SwatGameInfo(Level.Game).GameEvents.PawnDied.Triggered(self, Instigator, true, DamageType);
+	}
+	else if (Outcome == 3)
+	{
+		MarkArrestedSilently(Instigator);
+		SwatGameInfo(Level.Game).GameEvents.PawnArrested.Triggered(self, Instigator);
+	}
+}
+
+function string GetSurrenderedByPlayerName()
+{
+	if (AIData != None)
+	{
+		return AIData.SurrenderedByPlayerName;
+	}
+	return "";
+}
+
+function OnIncapacitated(Actor Incapacitator, class<DamageType> damageType)
+{
+	// Player-controlled suspect proxy broadcasts its own chat message with the player's name
+	if (AIData != None && AIData.bNeutralizedViaPlayerProxy)
+	{
+		return;
+	}
+	Super.OnIncapacitated(Incapacitator, damageType);
+}
+
+function OnKilled(Actor Killer, class<DamageType> damageType)
+{
+	// Player-controlled suspect proxy broadcasts its own chat message with the player's name
+	if (AIData != None && AIData.bNeutralizedViaPlayerProxy)
+	{
+		return;
+	}
+	Super.OnKilled(Killer, damageType);
+}
+
+simulated function string GetSuspectWeaponSummary()
+{
+	local string Summary;
+	local string PrimaryName;
+	local string BackupName;
+
+	if (PrimaryWeapon != None && !PrimaryWeapon.IsA('NoWeapon'))
+	{
+		PrimaryName = PrimaryWeapon.Class.default.FriendlyName;
+		if (PrimaryName == "")
+		{
+			PrimaryName = string(PrimaryWeapon.class.name);
+		}
+	}
+
+	if (BackupWeapon != None && !BackupWeapon.IsA('NoWeapon'))
+	{
+		BackupName = BackupWeapon.Class.default.FriendlyName;
+		if (BackupName == "")
+		{
+			BackupName = string(BackupWeapon.class.name);
+		}
+	}
+
+	if (PrimaryName != "" && BackupName != "")
+	{
+		Summary = PrimaryName $ " / " $ BackupName;
+	}
+	else if (PrimaryName != "")
+	{
+		Summary = PrimaryName;
+	}
+	else if (BackupName != "")
+	{
+		Summary = BackupName;
+	}
+	else
+	{
+		Summary = "Unarmed";
+	}
+
+	if (HasProtection('IProtectFromCSGas'))
+	{
+		Summary = Summary $ " [Gas Mask]";
+	}
+	if (GetSkeletalRegionProtection(REGION_Torso) != None)
+	{
+		Summary = Summary $ " [Armor]";
+	}
+
+	return Summary;
 }
 
 ///////////////////////////////////////////////////////////////////////////////

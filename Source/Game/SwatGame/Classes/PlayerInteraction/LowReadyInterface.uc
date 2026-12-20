@@ -114,6 +114,18 @@ simulated function bool SpecialCondition_LowReadyPawn(SwatPlayer Player, Actor T
 {
 	local HandheldEquipment CurrentItem;
 
+	// Suspect players never auto low-ready on other pawns
+	if (Player != None && Player.IsA('NetPlayerCoopSuspects'))
+	{
+		return false;
+	}
+
+	// Officers should never auto low-ready when aiming at a player-controlled suspect
+	if (Target != None && Target.IsA('NetPlayerCoopSuspects'))
+	{
+		return false;
+	}
+
 	CurrentItem = Player.GetActiveItem();
 	if(CurrentItem.IsA('Optiwand') || !CurrentItem.IsA('FiredWeapon'))
 	{	// Only FiredWeapons can trigger this context, but not Optiwands

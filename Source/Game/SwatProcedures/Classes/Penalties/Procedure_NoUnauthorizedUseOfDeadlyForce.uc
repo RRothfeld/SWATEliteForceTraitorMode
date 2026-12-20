@@ -38,7 +38,7 @@ function OnPawnDied(Pawn Pawn, Actor Killer, bool WasAThreat)
         return; //the deadly force was authorized
     }
 
-    if( !Killer.IsA('SwatPlayer') && Pawn(Killer).GetActiveItem().GetSlot() != Slot_Detonator && !Killer.IsA('SniperPawn'))
+    if( ((!Killer.IsA('SwatPlayer') || Killer.IsA('NetPlayerCoopSuspects')) && Pawn(Killer).GetActiveItem().GetSlot() != Slot_Detonator && !Killer.IsA('SniperPawn')) )
     {
         if (GetGame().DebugLeadership)
             log("[LEADERSHIP] "$class.name

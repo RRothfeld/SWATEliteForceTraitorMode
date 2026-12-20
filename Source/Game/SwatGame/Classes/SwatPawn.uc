@@ -629,8 +629,8 @@ simulated function EAnimationSet GetEquipmentAimSet()
         }
         else if (Equipment.IsA('ITacticalAid'))
         {
-            // Special case aim pose for the pepperspray
-            if (Equipment.IsA('PepperSpray'))
+            // Special case aim pose for the pepperspray (and First Aid Kit idle hold)
+            if (Equipment.IsA('PepperSpray') || (Equipment.IsA('FirstAidKit') && !Equipment.IsBeingUsed()))
             {
                 return GetPepperSprayAimPoseSet();
             }
@@ -1947,6 +1947,13 @@ simulated function OnArrested(Pawn Arrester)
 
 simulated function OnArrestedSwatPawn(Pawn Arrester)
 {
+}
+
+function MarkArrestedSilently(Pawn Arrester)
+{
+	ArrestedBy = Arrester;
+	bArrested = true;
+	BeingArrested = false;
 }
 
 simulated function OnUnarrestedSwatPawn( Pawn Unarrester )
